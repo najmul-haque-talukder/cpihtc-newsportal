@@ -1,0 +1,275 @@
+import 'dotenv/config'
+import express from 'express'
+import mongoose from 'mongoose'
+import bcrypt from 'bcryptjs'
+import jwt from 'jsonwebtoken'
+import multer from 'multer'
+import helmet from 'helmet'
+import rateLimit from 'express-rate-limit'
+import path from 'path'
+import fs from 'fs'
+import { fileURLToPath } from 'url'
+import { User, Cat, Journal, Person, Memory, About, Committee, Upload, DEFAULT_CATS } from './models.js'
+const __d = path.dirname(fileURLToPath(import.meta.url))
+const { MONGODB_URI, JWT_SECRET, PORT = 5000, VERCEL } = process.env
+if (!VERCEL && (!MONGODB_URI || !JWT_SECRET)) { console.error('.env-এ MONGODB_URI ও JWT_SECRET দিন'); process.exit(1) }
+const UP = process.env.UPLOAD_DIR || path.join(__d, 'uploads')
+if (!VERCEL) fs.mkdirSync(UP, { recursive: true })
+let conn = null
+export async function connectDB() {
+    if (mongoose.connection.readyState === 1) return
+    if (!MONGODB_URI || !JWT_SECRET) throw new Error('MONGODB_URI ও JWT_SECRET সেট করুন')
+    if (!conn) conn = mongoose.connect(MONGODB_URI, {
+        maxPoolSize: 10,
+        serverSelectionTimeoutMS: 5000,
+        connectTimeoutMS: 8000,
+        socketTimeoutMS: 30000,
+        family: 4
+    }).catch(e => { conn = null; throw e })
+    await conn
+    await ensureDefaultCats()
+}
+let catsPromise = null
+function ensureDefaultCats() {
+    if (!catsPromise) {
+        catsPromise = Cat.bulkWrite(
+            DEFAULT_CATS.map(([name, slug]) => ({
+                updateOne: { filter: { slug }, update: { $setOnInsert: { name, slug, type: 'journal' } }, upsert: true }
+            }))
+        ).then(() => { clearCm() }).catch(() => { catsPromise = null })
+    }
+    return catsPromise
+}
+const PJ = { visibility: 'public', status: 'published' }, PV = { visibility: 'public' }
+const Q = (r, k) => typeof r.query[k] === 'string' ? r.query[k] : ''
+const rx = q => new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+const out = d => { const { _id, __v, gallery, people, password_hash, ...r } = d; return { ...r, id: String(_id) } }
+const gal = g => (g || []).map((x, i) => ({ id: String(i), image_url: x.image_url, caption: x.caption }))
+let cmCache = null
+const clearCm = () => { cmCache = null }
+const cmap = async () => {
+    if (cmCache && Date.now() - cmCache.t < 60_000) return cmCache.v
+    const v = Object.fromEntries((await Cat.find().lean()).map(c => [String(c._id), { name: c.name, slug: c.slug }]))
+    cmCache = { v, t: Date.now() }
+    return v
+}
+const jOut = (d, cm) => ({ ...out(d), category_id: d.category_id ? String(d.category_id) : null, categories: d.category_id && cm[String(d.category_id)] ? cm[String(d.category_id)] : null })
+const mOut = d => ({ ...out(d), memory_gallery: gal(d.gallery).slice(0, 1) })
+const cOut = d => { const { _id, __v, person_id, ...r } = d; return { ...r, id: String(_id), person: person_id && typeof person_id === 'object' ? { name: person_id.name, slug: person_id.slug } : null, person_id: person_id && typeof person_id === 'object' ? String(person_id._id) : (person_id ? String(person_id) : null) } }
+const clampPos = v => Math.max(0, Math.min(100, Number.isFinite(Number(v)) ? Math.round(Number(v)) : 50))
+const cleanAds = arr => Array.isArray(arr) ? arr.filter(x => x && typeof x.image === 'string' && x.image.trim()).map(x => ({ image: x.image.trim(), link: typeof x.link === 'string' ? x.link.trim() : '', pos: clampPos(x.pos) })) : []
+const siteOut = d => {
+    if (!d) return { subheading: '', logo: '', logo_mode: 'beside', favicon: '', ad_image: '', ad_link: '', ads: [], inline_ads: [], auto_inline_ad: false }
+    const ads = cleanAds(d.ads)
+    if (!ads.length && d.ad_image) ads.push({ image: d.ad_image, link: d.ad_link || '', pos: 50 })
+    const inline_ads = cleanAds(d.inline_ads)
+    return {
+        id: String(d._id),
+        subheading: d.subheading || '',
+        logo: d.logo || '',
+        logo_mode: d.logo_mode || 'beside',
+        favicon: d.favicon || '',
+        ad_image: ads[0]?.image || '',
+        ad_link: ads[0]?.link || '',
+        ads,
+        inline_ads,
+        auto_inline_ad: Boolean(d.auto_inline_ad)
+    }
+}
+const wrap = f => (a, b, c) => f(a, b, c).catch(c)
+const lim = (r, d) => Math.max(1, Math.min(parseInt(Q(r, 'limit')) || d, 200))
+const api = express.Router()
+
+// ---- auth (নিবন্ধন নেই; অ্যাডমিন শুধু create-admin স্ক্রিপ্টে তৈরি হয়)
+api.post('/auth/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10 }), wrap(async (req, res) => {
+    const u = await User.findOne({ email: String(req.body?.email || '').trim().toLowerCase() })
+    if (!u || !await bcrypt.compare(String(req.body?.password || ''), u.password_hash)) return res.status(401).json({ error: 'ইমেইল বা পাসওয়ার্ড সঠিক নয়' })
+    res.json({ token: jwt.sign({ id: u.id, role: u.role }, JWT_SECRET, { expiresIn: '7d' }) })
+}))
+const auth = (req, res, next) => { try { req.u = jwt.verify((req.headers.authorization || '').slice(7), JWT_SECRET); next() } catch { res.status(401).json({ error: 'অনুমতি নেই' }) } }
+api.get('/auth/me', auth, wrap(async (req, res) => { const u = await User.findById(req.u.id).lean(); u ? res.json({ email: u.email, role: u.role }) : res.status(401).json({ error: 'অনুমতি নেই' }) }))
+
+// ---- সর্বজনীন (শুধু public/published ডেটা)
+api.use((req, res, next) => {
+    if (req.method === 'GET' && !req.path.startsWith('/admin') && !req.path.startsWith('/auth')) {
+        res.set('Cache-Control', 'public, max-age=15, s-maxage=120, stale-while-revalidate=86400')
+    }
+    next()
+})
+const J_CARD = 'title slug excerpt cover_image published_at category_id byline tags'
+const P_CARD = 'name nickname slug profile_image relationship introduction first_met_date batch skills achievement'
+const M_CARD = 'title slug event_date gallery'
+const SITE_FIELDS = 'subheading logo logo_mode favicon ad_image ad_link ads inline_ads auto_inline_ad'
+const catIdsBySlugs = (cm, slugs) => {
+    const set = new Set(slugs)
+    return Object.entries(cm).filter(([, v]) => set.has(v.slug)).map(([id]) => id)
+}
+api.get('/site', wrap(async (req, res) => {
+    const d = await About.findOne().select(SITE_FIELDS).lean()
+    res.json(siteOut(d))
+}))
+api.get('/home', wrap(async (req, res) => {
+    const cm = await cmap()
+    const writingIds = catIdsBySlugs(cm, ['student-writing', 'poetry', 'literature', 'opinion'])
+    const talentIds = catIdsBySlugs(cm, ['talent-skills'])
+    const alumniCatIds = catIdsBySlugs(cm, ['alumni'])
+    const [siteDoc, jRows, pRows, mRows, wRows, tRows, aPeople, sPeople, aPosts, cRows] = await Promise.all([
+        About.findOne().select(SITE_FIELDS).lean(),
+        Journal.find(PJ).select(J_CARD).sort('-published_at').limit(9).lean(),
+        Person.find(PV).select(P_CARD).sort('-created_at').limit(4).lean(),
+        Memory.find(PV).select(M_CARD).sort('-event_date').limit(4).lean(),
+        writingIds.length ? Journal.find({ ...PJ, category_id: { $in: writingIds } }).select(J_CARD).sort('-published_at').limit(6).lean() : [],
+        talentIds.length ? Journal.find({ ...PJ, category_id: { $in: talentIds } }).select(J_CARD).sort('-published_at').limit(4).lean() : [],
+        Person.find({ ...PV, relationship: 'অ্যালামনাই' }).select(P_CARD).sort('-created_at').limit(4).lean(),
+        Person.find({ ...PV, $or: [{ 'skills.0': { $exists: true } }, { relationship: 'প্রতিভাবান ও দক্ষ' }] }).select(P_CARD).sort('-created_at').limit(4).lean(),
+        alumniCatIds.length ? Journal.find({ ...PJ, category_id: { $in: alumniCatIds } }).select(J_CARD).sort('-published_at').limit(4).lean() : [],
+        Committee.find({ ...PV, group: 'executive' }).populate({ path: 'person_id', match: PV, select: 'name slug' }).sort({ order: 1, created_at: 1 }).limit(8).lean()
+    ])
+    res.json({
+        site: siteOut(siteDoc),
+        journal: jRows.map(d => jOut(d, cm)),
+        people: pRows.map(out),
+        memories: mRows.map(mOut),
+        writings: wRows.map(d => jOut(d, cm)),
+        talents: tRows.map(d => jOut(d, cm)),
+        alumni: aPeople.map(out),
+        alumniPosts: aPosts.map(d => jOut(d, cm)),
+        skilledPeople: sPeople.map(out),
+        committee: cRows.map(cOut)
+    })
+}))
+api.get('/categories', wrap(async (q, r) => r.json((await Cat.find({ type: 'journal' }).sort('name').lean()).map(out))))
+api.get('/journal', wrap(async (req, res) => {
+    const q = Q(req, 'q'), cat = Q(req, 'cat'), catSlug = Q(req, 'catSlug'), tag = Q(req, 'tag'), ex = Q(req, 'exclude'), yr = Q(req, 'year'), f = { ...PJ }
+    if (q) f.$or = [{ title: rx(q) }, { content: rx(q) }, { excerpt: rx(q) }, { byline: rx(q) }, { tags: rx(q) }]
+    if (mongoose.isValidObjectId(cat)) f.category_id = cat
+    if (tag) f.tags = rx(tag)
+    if (mongoose.isValidObjectId(ex)) f._id = { $ne: ex }
+    if (/^\d{4}$/.test(yr)) f.published_at = { $gte: new Date(yr + '-01-01T00:00:00.000Z'), $lte: new Date(yr + '-12-31T23:59:59.999Z') }
+    const cm = await cmap()
+    if (!f.category_id && catSlug) {
+        const ids = catIdsBySlugs(cm, catSlug.split(',').map(s => s.trim()).filter(Boolean))
+        if (!ids.length) return res.json([])
+        f.category_id = { $in: ids }
+    }
+    const rows = await Journal.find(f).select(J_CARD).sort('-published_at').limit(lim(req, 9)).lean()
+    res.json(rows.map(d => jOut(d, cm)))
+}))
+api.get('/journal/:slug', wrap(async (req, res) => {
+    const [d, cm] = await Promise.all([
+        Journal.findOne({ ...PJ, slug: req.params.slug }).populate({ path: 'people', match: PV, select: 'name slug' }).lean(),
+        cmap()
+    ])
+    if (!d) return res.status(404).end()
+    res.json({ ...jOut(d, cm), journal_people: (d.people || []).filter(Boolean).map(p => ({ people: { name: p.name, slug: p.slug } })) })
+}))
+api.get('/people', wrap(async (req, res) => {
+    const q = Q(req, 'q'), rel = Q(req, 'rel'), skill = Q(req, 'skill'), skilled = Q(req, 'skilled'), f = { ...PV }
+    const ors = []
+    if (q) ors.push({ $or: ['name', 'nickname', 'introduction', 'relationship', 'batch', 'achievement'].map(k => ({ [k]: rx(q) })).concat([{ tags: rx(q) }, { skills: rx(q) }]) })
+    if (skilled === '1') ors.push({ $or: [{ 'skills.0': { $exists: true } }, { relationship: 'প্রতিভাবান ও দক্ষ' }] })
+    if (ors.length === 1) Object.assign(f, ors[0])
+    else if (ors.length > 1) f.$and = ors
+    if (rel) f.relationship = rel
+    if (skill) f.skills = rx(skill)
+    const s = { name: 'name', first_met_date: 'first_met_date' }[Q(req, 'sort')] || '-created_at'
+    res.json((await Person.find(f).select(P_CARD).collation({ locale: 'bn' }).sort(s).limit(lim(req, 100)).lean()).map(out))
+}))
+api.get('/people/:slug', wrap(async (req, res) => {
+    const d = await Person.findOne({ ...PV, slug: req.params.slug }).lean(); if (!d) return res.status(404).end()
+    const [ms, js] = await Promise.all([Memory.find({ ...PV, people: d._id }).select('title slug').lean(), Journal.find({ ...PJ, people: d._id }).select('title slug').lean()])
+    res.json({ ...out(d), person_gallery: gal(d.gallery), memory_people: ms.map(m => ({ memories: { title: m.title, slug: m.slug } })), journal_people: js.map(j => ({ journal_entries: { title: j.title, slug: j.slug } })) })
+}))
+api.get('/memories', wrap(async (req, res) => {
+    const q = Q(req, 'q'), yr = Q(req, 'year'), f = { ...PV }
+    if (q) f.$or = [{ title: rx(q) }, { description: rx(q) }]
+    if (/^\d{4}$/.test(yr)) f.event_date = { $gte: new Date(yr + '-01-01T00:00:00.000Z'), $lte: new Date(yr + '-12-31T23:59:59.999Z') }
+    res.json((await Memory.find(f).select(M_CARD).sort('-event_date').limit(lim(req, 60)).lean()).map(mOut))
+}))
+api.get('/memories/:slug', wrap(async (req, res) => {
+    const d = await Memory.findOne({ ...PV, slug: req.params.slug }).populate({ path: 'people', match: PV, select: 'name slug' }).lean(); if (!d) return res.status(404).end()
+    res.json({ ...out(d), memory_gallery: gal(d.gallery), memory_people: (d.people || []).filter(Boolean).map(p => ({ people: { name: p.name, slug: p.slug } })) })
+}))
+api.get('/committee', wrap(async (req, res) => {
+    const q = Q(req, 'q'), grp = Q(req, 'group'), f = { ...PV }
+    if (grp && ['executive', 'advisory', 'past'].includes(grp)) f.group = grp
+    if (q) f.$or = ['name', 'designation', 'committee_name', 'batch', 'bio'].map(k => ({ [k]: rx(q) }))
+    const rows = await Committee.find(f).populate({ path: 'person_id', match: PV, select: 'name slug' }).sort({ order: 1, created_at: 1 }).limit(lim(req, 200)).lean()
+    res.json(rows.map(cOut))
+}))
+api.get('/search', wrap(async (req, res) => {
+    const q = Q(req, 'q').trim(); if (!q) return res.json({ j: [], p: [], m: [], c: [] }); const r = rx(q)
+    const [cm, j, p, m, c] = await Promise.all([
+        cmap(),
+        Journal.find({ ...PJ, $or: [{ title: r }, { content: r }, { excerpt: r }, { byline: r }, { tags: r }] }).select(J_CARD).limit(20).lean(),
+        Person.find({ ...PV, $or: [{ name: r }, { nickname: r }, { introduction: r }, { relationship: r }, { batch: r }, { achievement: r }, { skills: r }, { tags: r }] }).select(P_CARD).limit(20).lean(),
+        Memory.find({ ...PV, $or: [{ title: r }, { description: r }] }).select(M_CARD).limit(20).lean(),
+        Committee.find({ ...PV, $or: [{ name: r }, { designation: r }, { committee_name: r }, { batch: r }, { bio: r }] }).populate({ path: 'person_id', match: PV, select: 'name slug' }).sort({ order: 1 }).limit(20).lean()
+    ])
+    res.json({ j: j.map(d => jOut(d, cm)), p: p.map(out), m: m.map(mOut), c: c.map(cOut) })
+}))
+api.get('/about', wrap(async (req, res) => { const d = await About.findOne().lean(); res.json(d ? { ...out(d), ...siteOut(d) } : {}) }))
+
+// ---- অ্যাডমিন (JWT + admin role বাধ্যতামূলক)
+const M = { journal_entries: Journal, people: Person, memories: Memory, categories: Cat, committee: Committee }
+api.use('/admin', auth, (req, res, next) => req.u.role === 'admin' ? next() : res.status(403).json({ error: 'অনুমতি নেই' }))
+api.get('/admin/stats', wrap(async (req, res) => {
+    const n = (m) => m.aggregate([{ $group: { _id: null, n: { $sum: { $size: { $ifNull: ['$gallery', []] } } } } }])
+    const [a, b, c, pg, mg, pub, priv] = await Promise.all([Journal.countDocuments(), Person.countDocuments(), Memory.countDocuments(), n(Person), n(Memory), Journal.countDocuments(PJ), Journal.countDocuments({ visibility: 'private' })])
+    res.json([a, b, c, pg[0]?.n || 0, mg[0]?.n || 0, pub, priv])
+}))
+api.get('/admin/recent', wrap(async (q, r) => r.json((await Journal.find().select('title updated_at').sort('-updated_at').limit(5).lean()).map(out))))
+api.put('/admin/about', wrap(async (req, res) => {
+    const u = {}
+    for (const k of ['name', 'tagline', 'photo', 'location', 'email', 'bio', 'subheading', 'logo', 'logo_mode', 'favicon', 'ad_image', 'ad_link']) {
+        if (req.body && k in req.body) u[k] = req.body[k]
+    }
+    if (req.body && 'auto_inline_ad' in req.body) u.auto_inline_ad = Boolean(req.body.auto_inline_ad)
+    if (req.body && 'ads' in req.body) {
+        const ads = cleanAds(req.body.ads)
+        u.ads = ads
+        u.ad_image = ads[0]?.image || ''
+        u.ad_link = ads[0]?.link || ''
+    }
+    if (req.body && 'inline_ads' in req.body) {
+        u.inline_ads = cleanAds(req.body.inline_ads)
+    }
+    const d = await About.findOneAndUpdate({}, { $set: u }, { upsert: true, new: true }).lean()
+    res.json({ ...out(d), ...siteOut(d) })
+}))
+const upl = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 4 * 1024 * 1024 }, fileFilter: (q, f, cb) => cb(null, /^image\/(jpeg|png|webp|gif|x-icon|vnd\.microsoft\.icon)$/.test(f.mimetype))
+})
+api.post('/admin/upload', upl.single('file'), wrap(async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'শুধু ছবি (সর্বোচ্চ ৪ MB) আপলোড করা যাবে' })
+    const doc = await Upload.create({ data: req.file.buffer, type: req.file.mimetype }); res.json({ url: '/uploads/' + doc._id })
+}))
+const normArr = v => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map(x => String(x || '').trim()).filter(Boolean)
+const body = (t, b) => { const { _p, _g, id, _id, created_at, updated_at, __v, person, ...r } = b; if (t !== 'categories') { if (Array.isArray(_p)) r.people = _p; if (Array.isArray(_g)) r.gallery = _g.map(u => ({ image_url: u })); if ('tags' in r) r.tags = normArr(r.tags); if ('skills' in r) r.skills = normArr(r.skills); if ('person_id' in r && !r.person_id) r.person_id = null; if ('order' in r) r.order = Number.isFinite(Number(r.order)) ? Number(r.order) : 10 }; return r }
+const mdl = (req, res, next) => { req.m = M[req.params.t]; req.m ? next() : res.status(404).end() }
+api.get('/admin/:t', mdl, wrap(async (req, res) => res.json((await req.m.find().select('-content -biography -gallery').sort(req.params.t === 'committee' ? { order: 1, created_at: 1 } : '-created_at').lean()).map(out))))
+api.get('/admin/:t/:id', mdl, wrap(async (req, res) => {
+    const d = mongoose.isValidObjectId(req.params.id) && await req.m.findById(req.params.id).lean(); if (!d) return res.status(404).end()
+    res.json({ ...out(d), ...(d.person_id ? { person_id: String(d.person_id) } : {}), _p: (d.people || []).map(String), _g: (d.gallery || []).map(g => g.image_url) })
+}))
+api.post('/admin/:t', mdl, wrap(async (req, res) => { if (req.params.t === 'categories') clearCm(); res.json(out((await req.m.create(body(req.params.t, req.body))).toObject())) }))
+api.put('/admin/:t/:id', mdl, wrap(async (req, res) => { if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).end(); if (req.params.t === 'categories') clearCm(); const d = await req.m.findByIdAndUpdate(req.params.id, body(req.params.t, req.body), { new: true, runValidators: true }).lean(); d ? res.json(out(d)) : res.status(404).end() }))
+api.delete('/admin/:t/:id', mdl, wrap(async (req, res) => { if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).end(); if (req.params.t === 'categories') clearCm(); const d = await req.m.findByIdAndDelete(req.params.id); d ? res.json({ ok: true }) : res.status(404).end() }))
+
+const app = express(); app.set('trust proxy', 1); app.disable('x-powered-by'); app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' }, contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], imgSrc: ["'self'", "data:", "blob:", "https:", "http:"], fontSrc: ["'self'", "data:"], connectSrc: ["'self'", "data:", "blob:", "https:", "http:"], styleSrc: ["'self'", "'unsafe-inline'"], scriptSrc: ["'self'"], upgradeInsecureRequests: null } } })); app.use(express.json({ limit: '1mb' }))
+app.use((req, res, next) => connectDB().then(() => next()).catch(next))
+app.use('/api', api); app.use('/api', (q, r) => r.status(404).end())
+app.get('/uploads/:id', wrap(async (req, res, next) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return next()
+    const d = await Upload.findById(req.params.id).lean(); if (!d) return next()
+    const buf = Buffer.isBuffer(d.data) ? d.data : Buffer.from(d.data.buffer || d.data)
+    res.set('Content-Type', d.type || 'image/webp').set('Cache-Control', 'public, max-age=31536000, immutable').send(buf)
+}))
+if (!VERCEL) {
+    app.use('/uploads', express.static(UP, { maxAge: '7d' })); app.use(express.static(path.join(__d, '../dist'), { redirect: false }))
+    app.get('*', (q, r) => r.sendFile(path.join(__d, '../dist/index.html')))
+}
+app.use((e, req, res, next) => res.status(e.code === 11000 ? 409 : 400).json({ error: e.code === 11000 ? 'এই স্লাগ আগে থেকেই আছে' : e.message }))
+if (!VERCEL) { await connectDB(); app.listen(PORT, () => console.log('চালু: http://localhost:' + PORT)) }
+export default app
