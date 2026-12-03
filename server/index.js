@@ -21,8 +21,8 @@ export async function connectDB() {
     if (!MONGODB_URI || !JWT_SECRET) throw new Error('MONGODB_URI ও JWT_SECRET সেট করুন')
     if (!conn) conn = mongoose.connect(MONGODB_URI, {
         maxPoolSize: 10,
-        serverSelectionTimeoutMS: 5000,
-        connectTimeoutMS: 8000,
+        serverSelectionTimeoutMS: 10000,
+        connectTimeoutMS: 10000,
         socketTimeoutMS: 30000,
         family: 4
     }).catch(e => { conn = null; throw e })
