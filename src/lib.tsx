@@ -70,7 +70,7 @@ export async function up(f: File, opts?: { max?: number; quality?: number }) {
     const fd = new FormData(); fd.append('file', wf)
     return (await api('/admin/upload', { method: 'POST', body: fd })).url
 }
-export function renderRichText(raw?: string | null) {
+export function renderRichText(raw?: string | null, opts?: { preserveLineBreaks?: boolean }) {
     const tags: string[] = []
     let s = (raw || '').replace(/\r\n/g, '\n').replace(/<[^>]+>/g, m => `\u0000T${tags.push(m) - 1}\u0000`)
     s = s.replace(/^###[ \t]+(.+)$/gm, '<h3>$1</h3>')
@@ -81,9 +81,28 @@ export function renderRichText(raw?: string | null) {
         .replace(/__(.+?)__/g, '<u>$1</u>')
         .replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, '$1<em>$2</em>')
     s = s.replace(/\u0000T(\d+)\u0000/g, (_, i) => tags[Number(i)])
-        .replace(/\n+(<(?:figure|h[1-4]|img\b))/gi, '\n$1')
-        .replace(/(<\/(?:figure|h[1-4])>|<img\b[^>]*>)\n+/gi, '$1\n')
-    return DOMPurify.sanitize(s)
+    if (!opts?.preserveLineBreaks) s = s.replace(/<br\s*\/?>/gi, '\n')
+
+    const blockRe = /(<(?:figure|h[1-6]|ul|ol|blockquote)\b[^>]*>[\s\S]*?<\/(?:figure|h[1-6]|ul|ol|blockquote)>|<img\b[^>]*>|<p\b[^>]*>[\s\S]*?<\/p>)/gi
+    const splitRe = opts?.preserveLineBreaks ? /\n{2,}/ : /\n+/
+    const pushParas = (txt: string, out: string[]) => {
+        for (const chunk of txt.split(splitRe)) {
+            const clean = chunk.replace(/^\n+|\n+$/g, '').trim()
+            if (clean && clean !== '&nbsp;') out.push(`<p>${clean}</p>`)
+        }
+    }
+    const out: string[] = []
+    for (const part of s.split(blockRe)) {
+        if (!part) continue
+        if (/^<(?:figure|h[1-6]|ul|ol|blockquote|img|p)\b/i.test(part)) {
+            const pm = part.match(/^<p\b[^>]*>([\s\S]*?)<\/p>$/i)
+            if (pm) pushParas(pm[1], out)
+            else out.push(part.trim())
+        } else {
+            pushParas(part, out)
+        }
+    }
+    return DOMPurify.sanitize(out.join(''))
 }
 export function useQ(f: () => any, d: any[], key?: string) {
     const [v, s] = useState<any>(() => (key ? peekCache(key) : undefined))

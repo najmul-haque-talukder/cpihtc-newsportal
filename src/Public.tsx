@@ -289,7 +289,7 @@ function BroadsheetCard({
     return () => { window.removeEventListener('site-primed', sync); window.removeEventListener('site-updated', sync) }
   }, [])
   const segments = splitBodySegments(rawBody || '', Boolean(site?.auto_inline_ad))
-  const colCls = 'prose-bn news-cols !text-[0.98rem] !leading-[1.85] gap-7 ' + (isPoem ? 'text-left ' + (desktop ? 'columns-2' : 'sm:columns-2') : 'text-justify ' + (desktop ? 'columns-3' : 'sm:columns-2 lg:columns-3'))
+  const colCls = 'prose-bn news-cols !text-[0.98rem] !leading-[1.85] gap-7 ' + (isPoem ? 'news-poem text-left ' + (desktop ? 'columns-2' : 'sm:columns-2') : 'text-justify ' + (desktop ? 'columns-3' : 'sm:columns-2 lg:columns-3'))
   return <div ref={sheetRef} className={'bg-white border-2 border-ink text-[#1a1a1a] shadow-sm overflow-hidden ' + (desktop ? 'w-[1120px]' : '')}>
     <div className={'text-center pt-4 pb-2 border-b-4 border-double border-ink flex items-center justify-center gap-3 ' + (desktop ? 'px-5' : 'px-4 sm:px-5')}>
       {site?.logo ? (
@@ -332,7 +332,7 @@ function BroadsheetCard({
         {!!segments.length && <div>
           {segments.map((seg, i) => (
             <Fragment key={i}>
-              {seg && <div className={colCls} dangerouslySetInnerHTML={{ __html: renderRichText(seg) }} />}
+              {seg && <div className={colCls} dangerouslySetInnerHTML={{ __html: renderRichText(seg, { preserveLineBreaks: isPoem }) }} />}
               {i < segments.length - 1 && <InlineAdBanner offset={i} staticMode={desktop} />}
             </Fragment>
           ))}

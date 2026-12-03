@@ -136,7 +136,7 @@ function HtmlEditor({ val, onChange, rows = 14, placeholder }: { val: string; on
       <button type="button" className="btn2 inline-flex items-center gap-1.5 text-xs" onClick={() => setPv(!pv)}><Fi n={pv ? 'eye-crossed' : 'eye'} />{pv ? 'সম্পাদনায় ফিরুন' : 'প্রিভিউ'}</button>
     </div>
     <p className="text-xs text-mute mt-1">ফরম্যাটিং: <code>**বোল্ড**</code> • <code>*ইটালিক*</code> • <code>__আন্ডারলাইন__</code> • <code>==মার্ক==</code> • <code>### শিরোনাম</code> • <code>[[AD]]</code> মাঝখানে বিজ্ঞাপন</p>
-    {pv && <div className="prose-bn news-cols sm:columns-2 gap-6 border border-line p-4 mt-2 bg-white" dangerouslySetInnerHTML={{ __html: renderRichText(val).replace(/\[\[(?:AD|বিজ্ঞাপন)\]\]/gi, '<div style="column-span:all;margin:1rem 0;padding:.75rem;border:1px dashed #0D5D20;background:#f0fdf4;color:#0D5D20;text-align:center;font-size:.85rem;">[ এখানে বিজ্ঞাপন দেখাবে ]</div>') }} />}
+    {pv && <div className="prose-bn news-cols sm:columns-2 gap-6 border border-line p-4 mt-2 bg-white" dangerouslySetInnerHTML={{ __html: renderRichText(val).replace(/(?:<p>\s*)?\[\[(?:AD|বিজ্ঞাপন)\]\](?:\s*<\/p>)?/gi, '<div style="column-span:all;margin:1rem 0;padding:.75rem;border:1px dashed #0D5D20;background:#f0fdf4;color:#0D5D20;text-align:center;font-size:.85rem;">[ এখানে বিজ্ঞাপন দেখাবে ]</div>') }} />}
   </div>
 }
 

@@ -1089,9 +1089,9 @@ export function Assets() {
 
   const [st, setSt] = useState<AssetState>({
     category: 'notice',
-    certDesign: 'guilloche',
-    testiDesign: 'quote-card',
-    noticeDesign: 'club-pad',
+    certDesign: 'geometric',
+    testiDesign: 'geometric',
+    noticeDesign: 'geometric',
     sealIcon: 'award',
     themeColor: '#0D5D20',
     accentColor: '#16a34a',
@@ -1273,11 +1273,11 @@ export function Assets() {
             {st.category === 'certificate' && (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {([
-                  ['guilloche', 'ভেরিফায়েড গ্রিন', 'গিলোশ • সনদপত্র ও QR'],
-                  ['classic-border', 'ক্লাসিক বর্ডার', 'সোনালী ও সবুজ ফ্রেম'],
                   ['geometric', 'মডার্ন জিওমেট্রিক', 'নিচে গ্রিন প্যাটার্ন'],
                   ['side-geometric', 'সাইড জিওমেট্রি', 'বামে ভার্টিকাল প্যাটার্ন'],
-                  ['tech-circuit', 'হাই-টেক সার্কিট', 'প্রযুক্তি প্যাটার্ন ও QR']
+                  ['tech-circuit', 'হাই-টেক সার্কিট', 'প্রযুক্তি প্যাটার্ন ও QR'],
+                  ['guilloche', 'ভেরিফায়েড গ্রিন', 'গিলোশ • সনদপত্র ও QR'],
+                  ['classic-border', 'ক্লাসিক বর্ডার', 'সবুজ ও অ্যাক্সেন্ট ফ্রেম']
                 ] as const).map(([id, name, desc]) => (
                   <button key={id} type="button" onClick={() => set('certDesign', id)} className={'text-left p-2 border ' + (st.certDesign === id ? 'border-red bg-[#f0fdf4]' : 'border-line')}>
                     <p className={'text-xs font-bold ' + (st.certDesign === id ? 'text-red' : 'text-ink')}>{name}</p>
@@ -1289,8 +1289,8 @@ export function Assets() {
             {st.category === 'testimonial' && (
               <div className="grid grid-cols-2 gap-2">
                 {([
-                  ['quote-card', 'কোট ও পোর্ট্রেট', 'স্কয়ার • সোশ্যাল কার্ড'],
                   ['geometric', 'মডার্ন জিওমেট্রিক', 'উপরে-নিচে গ্রিন প্যাটার্ন'],
+                  ['quote-card', 'কোট ও পোর্ট্রেট', 'স্কয়ার • সোশ্যাল কার্ড'],
                   ['academic-endorsement', 'ক্লাব প্যাড প্রত্যয়ন', 'পোর্ট্রেট • অফিসিয়াল প্যাড'],
                   ['letter', 'অফিসিয়াল প্রশংসাপত্র', 'পোর্ট্রেট • সিল ও স্বাক্ষর']
                 ] as const).map(([id, name, desc]) => (
@@ -1304,8 +1304,8 @@ export function Assets() {
             {st.category === 'notice' && (
               <div className="grid grid-cols-2 gap-2">
                 {([
+                  ['geometric', 'মডার্ন জিওমেট্রিক', 'উপরে-নিচে গ্রিন প্যাটার্ন'],
                   ['club-pad', 'অফিসিয়াল ক্লাব প্যাড', '২ লোগো • ক্লাব স্লোগান'],
-                  ['geometric', 'মডার্ন জিওমেট্রিক', 'নিচে গ্রিন প্যাটার্ন'],
                   ['urgent-banner', 'জরুরি বিজ্ঞপ্তি', 'পরিচ্ছন্ন আধুনিক লেআউট'],
                   ['official', 'ক্লাসিক নোটিশ বোর্ড', 'সেন্টার্ড লেটারহেড']
                 ] as const).map(([id, name, desc]) => (

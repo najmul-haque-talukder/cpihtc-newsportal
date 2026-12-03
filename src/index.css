@@ -71,7 +71,24 @@ body {
 }
 
 .news-cols {
-    column-rule: 1px solid #e5e5e5
+    column-rule: 1px solid #e5e5e5;
+    white-space: normal
+}
+
+.news-cols > :first-child {
+    margin-top: 0
+}
+
+.news-cols p {
+    margin: 0 0 .7rem 0
+}
+
+.news-cols p:last-child {
+    margin-bottom: 0
+}
+
+.news-cols.news-poem p {
+    white-space: pre-line
 }
 
 .news-cols h1,
