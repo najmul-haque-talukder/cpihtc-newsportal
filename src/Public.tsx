@@ -248,7 +248,7 @@ export function Article() {
     captionSub={a.photo_credit}
     captionMeta={dt(a.published_at)}
     tags={a.tags}
-    isPoem={a.categories?.slug === 'poetry'}
+    isPoem={a.categories?.slug === 'poetry' || a.categories?.name?.trim() === 'কবিতা'}
     fileSlug={a.slug || 'cpi-htc-news'}
     footerLabel={a.categories?.name || 'সংবাদ'}
   >
@@ -296,9 +296,10 @@ function BroadsheetCard({
     window.addEventListener('site-updated', sync)
     return () => { window.removeEventListener('site-primed', sync); window.removeEventListener('site-updated', sync) }
   }, [])
-  const segments = splitBodySegments(rawBody || '', Boolean(site?.auto_inline_ad))
-  const colCls = 'prose-bn news-cols !text-[0.98rem] !leading-[1.85] gap-7 ' + (isPoem ? 'news-poem text-left ' + (desktop ? 'columns-2' : 'sm:columns-2') : 'text-justify ' + (desktop ? 'columns-3' : 'sm:columns-2 lg:columns-3'))
-  return <div ref={sheetRef} className={'bg-white border-2 border-ink text-[#1a1a1a] shadow-sm overflow-hidden ' + (desktop ? 'w-[1120px]' : '')}>
+  const segments = splitBodySegments(rawBody || '', isPoem ? false : Boolean(site?.auto_inline_ad))
+  const colCls = 'prose-bn news-cols !text-[0.98rem] !leading-[1.85] gap-7 text-justify ' + (desktop ? 'columns-3' : 'sm:columns-2 lg:columns-3')
+
+  const masthead = (
     <div className={'text-center pt-4 pb-2 border-b-4 border-double border-ink flex items-center justify-center gap-3 ' + (desktop ? 'px-5' : 'px-4 sm:px-5')}>
       {site?.logo ? (
         site.logo_mode === 'replace' ? (
@@ -310,6 +311,56 @@ function BroadsheetCard({
         <span className={(desktop ? 'text-2xl' : 'text-lg sm:text-xl md:text-2xl') + ' font-bold tracking-wide text-red'}>{SITE_NAME}</span>
       )}
     </div>
+  )
+
+  const sheetFooter = (
+    <div className={'bg-ink text-white text-xs py-2 flex flex-wrap justify-between items-center gap-2 ' + (desktop ? 'px-8' : 'px-4 sm:px-5 md:px-8')}>
+      <span>{dateText || SITE_NAME}</span>
+      <span>{SITE_NAME} • {footerLabel}</span>
+    </div>
+  )
+
+  if (isPoem) {
+    return <div ref={sheetRef} className={'bg-[#fdfcf8] border-2 border-ink text-[#1a1a1a] shadow-sm overflow-hidden ' + (desktop ? 'w-[1120px]' : '')}>
+      {masthead}
+      <div className={'border-b border-line bg-[#f6f4ec] flex flex-wrap items-center justify-between gap-2 ' + (desktop ? 'px-8' : 'px-4 sm:px-5 md:px-8')}>
+        <span className={'inline-block bg-red text-white font-bold px-3 py-1 ' + (desktop ? 'text-sm' : 'text-xs md:text-sm')}>{badge}</span>
+        {dateText && <span className="text-xs text-mute py-1">{dateText}</span>}
+      </div>
+      <div className={desktop ? 'px-16 py-10' : 'px-5 sm:px-10 md:px-16 py-8 md:py-10'}>
+        <div className="max-w-2xl mx-auto border border-[#d6d3c7] bg-white/85 px-6 sm:px-12 py-8 sm:py-12 shadow-sm">
+          <div className="text-center">
+            <h1 className={(desktop ? 'text-4xl' : 'text-2xl sm:text-3xl md:text-4xl') + ' font-bold leading-snug text-[#111]'}>{headline}</h1>
+            {subtitle && <p className="text-sm text-mute mt-1.5">{subtitle}</p>}
+            {byline && <p className="mt-2.5 text-base font-medium text-red">— {byline}</p>}
+            <div className="flex items-center justify-center gap-3 my-5">
+              <span className="w-12 border-t border-red/50" />
+              <span className="text-red text-sm select-none">❦</span>
+              <span className="w-12 border-t border-red/50" />
+            </div>
+            {quote && <p className="text-sm sm:text-base italic text-[#0D5D20] max-w-lg mx-auto mb-6 leading-relaxed">{quote}</p>}
+          </div>
+
+          {image && <figure className="mb-7 max-w-lg mx-auto">
+            <img src={image} decoding="async" alt={headline} className={'w-full border border-line ' + (desktop ? 'max-h-[360px] ' : 'max-h-[240px] sm:max-h-[340px] ') + (/\.png(\?|$)/i.test(image) ? 'object-contain' : 'object-cover object-top')} />
+            {captionSub && <figcaption className="text-xs text-mute text-center mt-1.5">{captionSub}</figcaption>}
+          </figure>}
+
+          {!!segments.length && <div className="flex justify-center">
+            <div className="poem-sheet prose-bn max-w-full text-left inline-block">
+              {segments.map((seg, i) => seg ? <div key={i} dangerouslySetInnerHTML={{ __html: renderRichText(seg, { preserveLineBreaks: true }) }} /> : null)}
+            </div>
+          </div>}
+
+          {!!tags?.length && <div className="flex flex-wrap justify-center gap-1.5 mt-8 pt-4 border-t border-line">{tags.map((t: string) => <span key={t} className="text-xs bg-off border border-line px-2.5 py-0.5 text-ink">{t}</span>)}</div>}
+        </div>
+      </div>
+      {sheetFooter}
+    </div>
+  }
+
+  return <div ref={sheetRef} className={'bg-white border-2 border-ink text-[#1a1a1a] shadow-sm overflow-hidden ' + (desktop ? 'w-[1120px]' : '')}>
+    {masthead}
     <div className={'border-b border-line bg-off flex flex-wrap items-center justify-between gap-2 ' + (desktop ? 'px-8' : 'px-4 sm:px-5 md:px-8')}>
       <span className={'inline-block bg-red text-white font-bold px-3 py-1 ' + (desktop ? 'text-sm' : 'text-xs md:text-sm')}>{badge}</span>
       {dateText && <span className="text-xs text-mute py-1">{dateText}</span>}
@@ -348,10 +399,7 @@ function BroadsheetCard({
       </div>
     </div>
 
-    <div className={'bg-ink text-white text-xs py-2 flex flex-wrap justify-between items-center gap-2 ' + (desktop ? 'px-8' : 'px-4 sm:px-5 md:px-8')}>
-      <span>{dateText || SITE_NAME}</span>
-      <span>{SITE_NAME} • {footerLabel}</span>
-    </div>
+    {sheetFooter}
   </div>
 }
 

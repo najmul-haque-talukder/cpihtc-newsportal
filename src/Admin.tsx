@@ -73,10 +73,26 @@ export function Admin() {
 }
 
 function Stats({ go }: any) {
-  const [c, setC] = useState<number[]>([]); const rec = useQ(() => api('/admin/recent'), [])
-  useEffect(() => { api('/admin/stats').then(setC).catch(() => { }) }, [])
+  const [c, setC] = useState<number[]>([]); const [vw, setVw] = useState<any>(null); const rec = useQ(() => api('/admin/recent'), [])
+  useEffect(() => {
+    api('/admin/stats').then(setC).catch(() => { })
+    api('/admin/viewers').then(setVw).catch(() => { })
+  }, [])
+  const VL = [['মোট ভিজিটর (ইউনিক)', vw?.totalUnique], ['মোট পেজ ভিউ', vw?.totalViews], ['আজকের ভিজিটর', vw?.todayUnique], ['আজকের পেজ ভিউ', vw?.todayViews]]
   const L = [['মোট সংবাদ ও লেখা', c[0]], ['মোট সদস্য/ব্যক্তিত্ব', c[1]], ['মোট গ্যালারি', c[2]], ['মোট ছবি', (c[3] || 0) + (c[4] || 0)], ['প্রকাশিত পোস্ট', c[5]], ['ব্যক্তিগত লেখা', c[6]]]
-  return <div><div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">{L.map(([l, v]: any) => <div key={l} className="border border-line p-3 sm:p-4"><p className="text-2xl sm:text-4xl font-bold text-red">{(v ?? 0).toLocaleString('bn-BD')}</p><p className="text-sm sm:text-base text-mute">{l}</p></div>)}</div>
+  return <div>
+    <h2 className="text-xl font-bold mb-2 border-b border-line flex items-center gap-2"><Fi n="eye" c="text-red" />ভিজিটর ও ভিউ পরিসংখ্যান <span className="text-xs font-normal text-mute">(শুধু অ্যাডমিন)</span></h2>
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-4">{VL.map(([l, v]: any) => <div key={l} className="border border-[#0D5D20]/30 bg-[#f0fdf4]/60 p-3 sm:p-4"><p className="text-2xl sm:text-4xl font-bold text-[#0D5D20]">{(v ?? 0).toLocaleString('bn-BD')}</p><p className="text-xs sm:text-sm text-ink/80 mt-0.5">{l}</p></div>)}</div>
+    {!!vw?.recentDays?.length && (
+      <div className="mb-7 flex flex-wrap gap-2 text-xs">
+        {vw.recentDays.map((d: any) => (
+          <span key={d.day} className="border border-line bg-off px-2.5 py-1">
+            <strong>{new Date(d.day + 'T00:00:00').toLocaleDateString('bn-BD', { month: 'short', day: 'numeric' })}:</strong> {(d.unique_visitors ?? 0).toLocaleString('bn-BD')} জন ({(d.views ?? 0).toLocaleString('bn-BD')} ভিউ)
+          </span>
+        ))}
+      </div>
+    )}
+    <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">{L.map(([l, v]: any) => <div key={l} className="border border-line p-3 sm:p-4"><p className="text-2xl sm:text-4xl font-bold text-red">{(v ?? 0).toLocaleString('bn-BD')}</p><p className="text-sm sm:text-base text-mute">{l}</p></div>)}</div>
     <h2 className="text-xl font-bold mt-8 mb-2 border-b border-line">দ্রুত কাজ</h2><div className="flex gap-2.5 flex-wrap"><button className="btn inline-flex items-center gap-1.5" onClick={() => go('journal_entries')}><Fi n="plus" />নতুন সংবাদ</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('writings')}><Fi n="feather" />নতুন লেখালেখি / কবিতা</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('talents')}><Fi n="award" />নতুন ট্যালেন্ট / দক্ষতা</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('alumni')}><Fi n="graduation" />নতুন অ্যালামনাই</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('people')}><Fi n="plus" />নতুন সদস্য/ব্যক্তিত্ব</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('memories')}><Fi n="plus" />নতুন গ্যালারি</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('committee')}><Fi n="shield" />নতুন কমিটি সদস্য</button></div>
     <h2 className="text-xl font-bold mt-8 mb-2 border-b border-line">সাম্প্রতিক কার্যকলাপ</h2>{rec?.map((r: any) => <p key={r.id}>{r.title} <span className="text-mute text-sm">— {dt(r.updated_at)}</span></p>)}</div>
 }

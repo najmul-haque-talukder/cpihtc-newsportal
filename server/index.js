@@ -8,8 +8,9 @@ import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
 import path from 'path'
 import fs from 'fs'
+import crypto from 'crypto'
 import { fileURLToPath } from 'url'
-import { User, Cat, Journal, Person, Memory, About, Committee, Certificate, Upload, DEFAULT_CATS } from './models.js'
+import { User, Cat, Journal, Person, Memory, About, Committee, Certificate, Visitor, ViewerStat, Upload, DEFAULT_CATS } from './models.js'
 import { registerSeoRoutes } from './seo.js'
 const __d = path.dirname(fileURLToPath(import.meta.url))
 const { MONGODB_URI, JWT_SECRET, PORT = 5000, VERCEL } = process.env
@@ -223,6 +224,28 @@ api.get('/certificates/verify/:id', wrap(async (req, res) => {
     const d = await Certificate.findOne({ cert_id_lc: id.toLowerCase() }).lean()
     d ? res.json(certOut(d)) : res.status(404).json({ error: 'এই সনদ নং খুঁজে পাওয়া যায়নি' })
 }))
+const bdDayKey = (offsetDays = 0) => new Date(Date.now() + 6 * 3600_000 + offsetDays * 86400_000).toISOString().slice(0, 10)
+api.post('/view', wrap(async (req, res) => {
+    const ua = String(req.headers['user-agent'] || '')
+    if (/bot|crawl|spider|slurp|bingpreview|lighthouse|headless/i.test(ua)) return res.status(204).end()
+    const p = String(req.body?.path || '/')
+    if (p.startsWith('/admin') || p.startsWith('/assets') || p.startsWith('/photocard')) return res.status(204).end()
+    const rawVid = String(req.body?.vid || '').trim().slice(0, 64)
+    const vid = rawVid || crypto.createHash('sha256').update(`${req.ip || ''}|${ua}`).digest('hex').slice(0, 24)
+    const today = bdDayKey(0)
+    const prev = await Visitor.findOneAndUpdate(
+        { vid },
+        { $set: { last_seen: new Date(), last_day: today }, $setOnInsert: { first_seen: new Date() }, $inc: { views: 1 } },
+        { new: false, upsert: true }
+    ).lean()
+    const isNewAll = !prev
+    const isNewDay = !prev || prev.last_day !== today
+    await Promise.all([
+        ViewerStat.updateOne({ key: 'total' }, { $inc: { views: 1, unique_visitors: isNewAll ? 1 : 0 } }, { upsert: true }),
+        ViewerStat.updateOne({ key: `day:${today}` }, { $inc: { views: 1, unique_visitors: isNewDay ? 1 : 0 } }, { upsert: true }),
+    ])
+    res.status(204).end()
+}))
 
 // ---- অ্যাডমিন (JWT + admin role বাধ্যতামূলক)
 const M = { journal_entries: Journal, people: Person, memories: Memory, categories: Cat, committee: Committee }
@@ -231,6 +254,25 @@ api.get('/admin/stats', wrap(async (req, res) => {
     const n = (m) => m.aggregate([{ $group: { _id: null, n: { $sum: { $size: { $ifNull: ['$gallery', []] } } } } }])
     const [a, b, c, pg, mg, pub, priv] = await Promise.all([Journal.countDocuments(), Person.countDocuments(), Memory.countDocuments(), n(Person), n(Memory), Journal.countDocuments(PJ), Journal.countDocuments({ visibility: 'private' })])
     res.json([a, b, c, pg[0]?.n || 0, mg[0]?.n || 0, pub, priv])
+}))
+api.get('/admin/viewers', wrap(async (req, res) => {
+    const days = Array.from({ length: 7 }, (_, i) => bdDayKey(-i))
+    const keys = ['total', ...days.map(d => `day:${d}`)]
+    const docs = await ViewerStat.find({ key: { $in: keys } }).lean()
+    const byKey = Object.fromEntries(docs.map(d => [d.key, d]))
+    const tot = byKey.total || { views: 0, unique_visitors: 0 }
+    const todayDoc = byKey[`day:${days[0]}`] || { views: 0, unique_visitors: 0 }
+    res.json({
+        totalUnique: tot.unique_visitors || 0,
+        totalViews: tot.views || 0,
+        todayUnique: todayDoc.unique_visitors || 0,
+        todayViews: todayDoc.views || 0,
+        recentDays: days.map(day => ({
+            day,
+            unique_visitors: byKey[`day:${day}`]?.unique_visitors || 0,
+            views: byKey[`day:${day}`]?.views || 0,
+        })),
+    })
 }))
 api.get('/admin/recent', wrap(async (q, r) => r.json((await Journal.find().select('title updated_at').sort('-updated_at').limit(5).lean()).map(out))))
 api.post('/admin/certificates/issue', wrap(async (req, res) => {

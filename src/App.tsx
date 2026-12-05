@@ -1,5 +1,5 @@
-import { BrowserRouter, Routes, Route, Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { Component, lazy, Suspense, useEffect, useState } from 'react'
+import { BrowserRouter, Routes, Route, Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
+import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Home, Journal, Writings, Talent, Alumni, CommitteePage, Article, People, Person, Memories, Memory, Search, About, NotFound } from './Public'
 import { HeaderAd, readSiteCache } from './Ads'
 import { Toasts, Fi, api, primeCache } from './lib'
@@ -37,6 +37,27 @@ function Layout() {
   const [o, setO] = useState(false); const [s, setS] = useState(false)
   const [site, setSite] = useState<any>(() => readSiteCache())
   const go = useNavigate()
+  const { pathname } = useLocation()
+  const lastTrackedRef = useRef('')
+
+  useEffect(() => {
+    if (!pathname || lastTrackedRef.current === pathname) return
+    lastTrackedRef.current = pathname
+    let vid = ''
+    try {
+      vid = localStorage.getItem('cpithc_vid') || ''
+      if (!vid) {
+        vid = (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`)
+        localStorage.setItem('cpithc_vid', vid)
+      }
+    } catch { }
+    fetch('/api/view', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vid, path: pathname }),
+      keepalive: true,
+    }).catch(() => { })
+  }, [pathname])
 
   useEffect(() => {
     const applySite = (d: any) => {

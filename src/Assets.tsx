@@ -622,13 +622,13 @@ function renderAsset(
       drawSignature(ctx, sig1Img, 140 * k, h - 275 * k, 310 * k, 165 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
       drawSignature(ctx, sig2Img, 530 * k, h - 275 * k, 310 * k, 165 * k, st.signer2Name, st.signer2Role, '#000000', 'center', k)
 
+      drawQrMatrix(ctx, verifyUrl, w - 266 * k, h - 344 * k, 124 * k, '#000000', k)
       ctx.save()
-      ctx.translate(w - 270 * k, h - 320 * k); ctx.rotate(Math.PI / 2)
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 22 * k)
-      ctx.fillText(`DATE: ${st.dateText}`, -220 * k, 0)
-      ctx.fillText(`ID: ${certId}`, -220 * k, 42 * k)
+      ctx.textAlign = 'right'; ctx.textBaseline = 'top'
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 19 * k)
+      ctx.fillText(`DATE: ${st.dateText}`, w - 134 * k, h - 188 * k)
+      ctx.fillText(`ID: ${certId}`, w - 134 * k, h - 158 * k)
       ctx.restore()
-      drawQrMatrix(ctx, verifyUrl, w - 305 * k, h - 285 * k, 152 * k, '#000000', k)
       ctx.restore()
       return
     }
@@ -680,14 +680,14 @@ function renderAsset(
       ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
       drawWrappedText(ctx, st.description, w / 2, 610 * k + cCourseH, w - 420 * k, 44 * k, 'center')
 
-      drawSignature(ctx, sig1Img, 210 * k, h - 295 * k, 310 * k, 155 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
-      drawScallopSeal(ctx, w / 2, h - 220 * k, 102 * k, st.sealText || 'BEST AWARD', st.themeColor, false, k)
-      drawSignature(ctx, sig2Img, w - 520 * k, h - 295 * k, 310 * k, 155 * k, st.signer2Name, st.signer2Role, '#000000', 'center', k)
+      drawSignature(ctx, sig1Img, 156 * k, h - 295 * k, 280 * k, 155 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
+      drawScallopSeal(ctx, w / 2 - 40 * k, h - 220 * k, 100 * k, st.sealText || 'BEST AWARD', st.themeColor, false, k)
+      drawSignature(ctx, sig2Img, w - 635 * k, h - 295 * k, 280 * k, 155 * k, st.signer2Name, st.signer2Role, '#000000', 'center', k)
 
-      drawQrMatrix(ctx, verifyUrl, w - 268 * k, 124 * k, 134 * k, '#000000', k)
+      drawQrMatrix(ctx, verifyUrl, w - 260 * k, h - 296 * k, 120 * k, '#000000', k)
 
       ctx.fillStyle = '#000000'; ctx.font = FONT(700, 20 * k); ctx.textAlign = 'center'
-      ctx.fillText(`তারিখ: ${st.dateText}   |   সনদ নং: ${certId}`, w / 2, h - 108 * k)
+      ctx.fillText(`তারিখ: ${st.dateText}   |   সনদ নং: ${certId}`, w / 2 - 40 * k, h - 108 * k)
       ctx.restore()
       return
     }
@@ -719,8 +719,8 @@ function renderAsset(
       ctx.beginPath(); ctx.moveTo(132 * k, footY + 106 * k); ctx.lineTo(380 * k, footY + 106 * k); ctx.stroke()
       ctx.fillStyle = '#000000'; ctx.font = FONT(700, 19 * k); ctx.fillText(`DATE   |   ID: ${certId}`, 132 * k, footY + 118 * k)
 
-      drawQrMatrix(ctx, verifyUrl, w / 2 - 66 * k, footY - 4 * k, 132 * k, '#000000', k)
-      drawSignature(ctx, sig1Img, w - 450 * k, footY, 290 * k, 145 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
+      drawSignature(ctx, sig1Img, w - 610 * k, footY, 290 * k, 145 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
+      drawQrMatrix(ctx, verifyUrl, w - 258 * k, footY - 2 * k, 122 * k, '#000000', k)
       ctx.restore()
       drawGeometricBottomStrip(ctx, w, h, 112 * k, st)
       return
@@ -756,8 +756,8 @@ function renderAsset(
       ctx.fillStyle = '#000000'; ctx.font = FONT(700, 19 * k); ctx.fillText('DATE', sx + 2 * k, h - 160 * k)
       ctx.fillText(`ID: ${certId}`, sx + 2 * k, h - 132 * k)
 
-      drawQrMatrix(ctx, verifyUrl, 845 * k, h - 280 * k, 136 * k, '#000000', k)
-      drawSignature(ctx, sig1Img, w - 450 * k, h - 290 * k, 290 * k, 150 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
+      drawSignature(ctx, sig1Img, w - 610 * k, h - 290 * k, 290 * k, 150 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
+      drawQrMatrix(ctx, verifyUrl, w - 258 * k, h - 282 * k, 122 * k, '#000000', k)
       ctx.restore()
       return
     }
@@ -803,9 +803,9 @@ function renderAsset(
     drawSignature(ctx, sig1Img, 136 * k, h - 305 * k, 290 * k, 155 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
     drawSignature(ctx, sig2Img, 486 * k, h - 305 * k, 290 * k, 155 * k, st.signer2Name, st.signer2Role, '#000000', 'center', k)
 
-    drawQrMatrix(ctx, verifyUrl, w - 315 * k, h - 328 * k, 152 * k, '#000000', k)
-    ctx.fillStyle = '#000000'; ctx.textAlign = 'right'; ctx.font = FONT(700, 20 * k)
-    ctx.fillText(`তারিখ: ${st.dateText}  •  ID: ${certId}`, w - 136 * k, h - 140 * k)
+    drawQrMatrix(ctx, verifyUrl, w - 266 * k, h - 336 * k, 124 * k, '#000000', k)
+    ctx.fillStyle = '#000000'; ctx.textAlign = 'right'; ctx.font = FONT(700, 19 * k)
+    ctx.fillText(`তারিখ: ${st.dateText}  •  ID: ${certId}`, w - 136 * k, h - 166 * k)
     ctx.restore()
     return
   }
