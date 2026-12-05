@@ -23,13 +23,13 @@ const SITE_TAGLINE = 'প্রযুক্তি, দক্ষতা, উদ্
 const nav = [
   ['/', 'প্রচ্ছদ', 'home'],
   ['/news', 'সংবাদ', 'book-open-cover'],
-  ['/committee', 'কমিটি', 'shield'],
   ['/writings', 'লেখালেখি ও কবিতা', 'feather'],
   ['/talent', 'ট্যালেন্ট ও দক্ষতা', 'award'],
   ['/alumni', 'অ্যালামনাই', 'graduation'],
   ['/people', 'সদস্য ও ব্যক্তিত্ব', 'users'],
   ['/gallery', 'ছবির গ্যালারি', 'picture'],
-  ['/about', 'আমাদের সম্পর্কে', 'info']
+  ['/about', 'আমাদের সম্পর্কে', 'info'],
+  ['/committee', 'কমিটি', 'shield']
 ]
 
 function Layout() {

@@ -1,6 +1,11 @@
 {
-  "buildCommand": "npm run build",
+  "buildCommand": "npm run build && node -e \"const fs=require('fs');if(fs.existsSync('dist/index.html'))fs.renameSync('dist/index.html','api/_template.html')\"",
   "outputDirectory": "dist",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "api/_template.html"
+    }
+  },
   "headers": [
     {
       "source": "/static/(.*)",
@@ -14,7 +19,8 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
     { "source": "/uploads/(.*)", "destination": "/api" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/robots.txt", "destination": "/api" },
+    { "source": "/sitemap.xml", "destination": "/api" },
+    { "source": "/(.*)", "destination": "/api" }
   ]
 }
-

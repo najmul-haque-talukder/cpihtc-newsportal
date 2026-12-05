@@ -158,3 +158,34 @@ export const Fi = ({ n, c = '' }: { n: string; c?: string }) => (
 )
 
 export function Toasts() { const [m, s] = useState(''); useEffect(() => { let tm: any; const h = (e: any) => { s(e.detail); clearTimeout(tm); tm = setTimeout(() => s(''), 3500) }; window.addEventListener('t', h); return () => { clearTimeout(tm); window.removeEventListener('t', h) } }, []); return m ? <div role="status" className="fixed bottom-4 right-4 bg-ink text-white px-4 py-2 z-50">{m}</div> : null }
+
+const SEO_SITE = 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাব'
+const SEO_DESC = 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাব — ক্যাম্পাস, প্রযুক্তি, দক্ষতা ও সাম্প্রতিক সংবাদের ডিজিটাল পোর্টাল'
+function upsertMeta(attr: 'name' | 'property', key: string, val: string) {
+    let el = document.head.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null
+    if (!val) { el?.remove(); return }
+    if (!el) { el = document.createElement('meta'); el.setAttribute(attr, key); document.head.appendChild(el) }
+    el.content = val
+}
+export function useSEO(opts: { title?: string; description?: string; image?: string; type?: string; noindex?: boolean; path?: string }) {
+    useEffect(() => {
+        const cleanDesc = (opts.description || SEO_DESC).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)
+        const fullTitle = opts.title ? `${opts.title} — ${SEO_SITE}` : SEO_SITE
+        const origin = typeof window !== 'undefined' ? window.location.origin : ''
+        const canonPath = opts.path ?? (typeof window !== 'undefined' ? window.location.pathname : '/')
+        const canonUrl = origin + canonPath
+        const absImg = opts.image ? (opts.image.startsWith('http') ? opts.image : origin + (opts.image.startsWith('/') ? opts.image : '/' + opts.image)) : ''
+        document.title = fullTitle
+        upsertMeta('name', 'description', cleanDesc)
+        upsertMeta('name', 'robots', opts.noindex ? 'noindex, nofollow' : 'index, follow')
+        upsertMeta('property', 'og:title', fullTitle)
+        upsertMeta('property', 'og:description', cleanDesc)
+        upsertMeta('property', 'og:type', opts.type || 'website')
+        upsertMeta('property', 'og:url', canonUrl)
+        upsertMeta('property', 'og:image', absImg)
+        upsertMeta('name', 'twitter:card', absImg ? 'summary_large_image' : 'summary')
+        let link = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null
+        if (!link) { link = document.createElement('link'); link.rel = 'canonical'; document.head.appendChild(link) }
+        link.href = canonUrl
+    }, [opts.title, opts.description, opts.image, opts.type, opts.noindex, opts.path])
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import '@flaticon/flaticon-uicons/css/solid/rounded.css'
-import { api, Fi, toast } from './lib'
+import { api, Fi, toast, useSEO } from './lib'
 import { readSiteCache } from './Ads'
 
 type AssetCategory = 'certificate' | 'testimonial' | 'notice'
@@ -1084,6 +1084,7 @@ const DEFAULT_TITLES: Record<AssetCategory, { docTitle: string; docSubtitle: str
 }
 
 export function Assets() {
+  useSEO({ title: 'অফিশিয়াল ডকুমেন্ট ও সনদ তৈরি', noindex: true })
   const cachedSite = readSiteCache()
   const todayBn = new Date().toLocaleDateString('bn-BD', { year: 'numeric', month: 'long', day: 'numeric' })
 

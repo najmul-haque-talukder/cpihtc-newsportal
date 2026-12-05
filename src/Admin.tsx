@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { api, useQ, slugify, up, toast, dt, Fi, renderRichText, clearPubCache, primeCache } from './lib'
+import { api, useQ, slugify, up, toast, dt, Fi, renderRichText, clearPubCache, primeCache, useSEO } from './lib'
 const SITE_NAME = 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাব'
 const SITE_TAGLINE = 'প্রযুক্তি, দক্ষতা, উদ্ভাবন ও সৃজনশীলতায় আগামীর দিশা'
 const VIS: any = [['public', 'সর্বজনীন'], ['private', 'ব্যক্তিগত']], ST: any = [['draft', 'খসড়া'], ['published', 'প্রকাশিত']]
@@ -28,6 +28,7 @@ const C: any = {
 }
 
 export function Login() {
+  useSEO({ title: 'প্রশাসক প্রবেশ', noindex: true })
   const go = useNavigate(); const [err, setErr] = useState(''); const [b, setB] = useState(false); const [sh, setSh] = useState(false)
   const sub = async (e: any) => {
     e.preventDefault(); setB(true); setErr(''); const d = new FormData(e.target)
@@ -41,6 +42,7 @@ export function Login() {
 }
 
 export function Admin() {
+  useSEO({ title: 'প্রশাসক প্যানেল', noindex: true })
   const go = useNavigate(); const [st, setSt] = useState('load'); const [tab, setTab] = useState('home')
   useEffect(() => {
     (async () => {
@@ -54,7 +56,6 @@ export function Admin() {
   const tabs = [
     ['home', 'সারসংক্ষেপ', 'apps'],
     ['journal_entries', 'সংবাদ ও পোস্ট', 'book-open-cover'],
-    ['committee', 'কমিটি', 'shield'],
     ['writings', 'লেখালেখি ও কবিতা', 'feather'],
     ['talents', 'ট্যালেন্ট ও দক্ষতা', 'award'],
     ['alumni', 'অ্যালামনাই', 'graduation'],
@@ -62,7 +63,8 @@ export function Admin() {
     ['memories', 'ছবির গ্যালারি', 'picture'],
     ['cats', 'বিভাগ', 'folder'],
     ['about', 'আমাদের সম্পর্কে', 'info'],
-    ['ad', 'লোগো ও বিজ্ঞাপন', 'megaphone']
+    ['ad', 'লোগো ও বিজ্ঞাপন', 'megaphone'],
+    ['committee', 'কমিটি', 'shield']
   ]
   return <div className="max-w-6xl mx-auto px-4 py-4"><div className="flex flex-wrap justify-between items-center gap-3 border-b-2 border-ink pb-3 mb-4"><h1 className="text-2xl sm:text-3xl font-bold text-red">প্রশাসনিক প্যানেল</h1>
     <span className="flex flex-wrap gap-2 sm:gap-3"><Link className="btn2 text-sm inline-flex items-center gap-1.5" to="/"><Fi n="globe" />সাইট দেখুন</Link><button className="btn2 text-sm inline-flex items-center gap-1.5" onClick={out}><Fi n="sign-out-alt" />বের হোন</button></span></div>
@@ -75,7 +77,7 @@ function Stats({ go }: any) {
   useEffect(() => { api('/admin/stats').then(setC).catch(() => { }) }, [])
   const L = [['মোট সংবাদ ও লেখা', c[0]], ['মোট সদস্য/ব্যক্তিত্ব', c[1]], ['মোট গ্যালারি', c[2]], ['মোট ছবি', (c[3] || 0) + (c[4] || 0)], ['প্রকাশিত পোস্ট', c[5]], ['ব্যক্তিগত লেখা', c[6]]]
   return <div><div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">{L.map(([l, v]: any) => <div key={l} className="border border-line p-3 sm:p-4"><p className="text-2xl sm:text-4xl font-bold text-red">{(v ?? 0).toLocaleString('bn-BD')}</p><p className="text-sm sm:text-base text-mute">{l}</p></div>)}</div>
-    <h2 className="text-xl font-bold mt-8 mb-2 border-b border-line">দ্রুত কাজ</h2><div className="flex gap-2.5 flex-wrap"><button className="btn inline-flex items-center gap-1.5" onClick={() => go('journal_entries')}><Fi n="plus" />নতুন সংবাদ</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('committee')}><Fi n="shield" />নতুন কমিটি সদস্য</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('writings')}><Fi n="feather" />নতুন লেখালেখি / কবিতা</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('talents')}><Fi n="award" />নতুন ট্যালেন্ট / দক্ষতা</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('alumni')}><Fi n="graduation" />নতুন অ্যালামনাই</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('people')}><Fi n="plus" />নতুন সদস্য/ব্যক্তিত্ব</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('memories')}><Fi n="plus" />নতুন গ্যালারি</button></div>
+    <h2 className="text-xl font-bold mt-8 mb-2 border-b border-line">দ্রুত কাজ</h2><div className="flex gap-2.5 flex-wrap"><button className="btn inline-flex items-center gap-1.5" onClick={() => go('journal_entries')}><Fi n="plus" />নতুন সংবাদ</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('writings')}><Fi n="feather" />নতুন লেখালেখি / কবিতা</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('talents')}><Fi n="award" />নতুন ট্যালেন্ট / দক্ষতা</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('alumni')}><Fi n="graduation" />নতুন অ্যালামনাই</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('people')}><Fi n="plus" />নতুন সদস্য/ব্যক্তিত্ব</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('memories')}><Fi n="plus" />নতুন গ্যালারি</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('committee')}><Fi n="shield" />নতুন কমিটি সদস্য</button></div>
     <h2 className="text-xl font-bold mt-8 mb-2 border-b border-line">সাম্প্রতিক কার্যকলাপ</h2>{rec?.map((r: any) => <p key={r.id}>{r.title} <span className="text-mute text-sm">— {dt(r.updated_at)}</span></p>)}</div>
 }
 

@@ -10,6 +10,7 @@ import path from 'path'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
 import { User, Cat, Journal, Person, Memory, About, Committee, Upload, DEFAULT_CATS } from './models.js'
+import { registerSeoRoutes } from './seo.js'
 const __d = path.dirname(fileURLToPath(import.meta.url))
 const { MONGODB_URI, JWT_SECRET, PORT = 5000, VERCEL } = process.env
 if (!VERCEL && (!MONGODB_URI || !JWT_SECRET)) { console.error('.env-এ MONGODB_URI ও JWT_SECRET দিন'); process.exit(1) }
@@ -267,9 +268,9 @@ app.get('/uploads/:id', wrap(async (req, res, next) => {
     res.set('Content-Type', d.type || 'image/webp').set('Cache-Control', 'public, max-age=31536000, immutable').send(buf)
 }))
 if (!VERCEL) {
-    app.use('/uploads', express.static(UP, { maxAge: '7d' })); app.use(express.static(path.join(__d, '../dist'), { redirect: false }))
-    app.get('*', (q, r) => r.sendFile(path.join(__d, '../dist/index.html')))
+    app.use('/uploads', express.static(UP, { maxAge: '7d' })); app.use(express.static(path.join(__d, '../dist'), { redirect: false, index: false }))
 }
+registerSeoRoutes(app, path.join(__d, '..'))
 app.use((e, req, res, next) => res.status(e.code === 11000 ? 409 : 400).json({ error: e.code === 11000 ? 'এই স্লাগ আগে থেকেই আছে' : e.message }))
 if (!VERCEL) { await connectDB(); app.listen(PORT, () => console.log('চালু: http://localhost:' + PORT)) }
 export default app

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, Fi, toast } from './lib'
+import { api, Fi, toast, useSEO } from './lib'
 import { readSiteCache } from './Ads'
 
 type HighlightStyle = 'text' | 'bg'
@@ -31,19 +31,19 @@ type CardState = {
 }
 
 const TEMPLATES: { id: TemplateId; name: string; desc: string }[] = [
-  { id: 'split', name: 'à¦•à§à¦²à¦¾à¦¸à¦¿à¦• à¦¸à§à¦ªà§à¦²à¦¿à¦Ÿ', desc: 'à¦¸à¦¾à¦¦à¦¾ à¦“ à¦¥à¦¿à¦® à¦°à¦™à§‡à¦° à§¨-à¦¸à§à¦¤à¦° à¦•à¦¾à¦°à§à¦¡' },
-  { id: 'quote', name: 'à¦‰à¦•à§à¦¤à¦¿ / à¦¬à¦¾à¦£à§€ à¦•à¦¾à¦°à§à¦¡', desc: 'à¦¸à¦¾à¦¦à¦¾ à¦•à§‹à¦Ÿ à¦•à¦¾à¦°à§à¦¡ à¦“ à¦—à§‹à¦² à¦ªà§‹à¦°à§à¦Ÿà§à¦°à§‡à¦Ÿ' },
-  { id: 'overlay', name: 'à¦¬à§à¦°à§‡à¦•à¦¿à¦‚ à¦«à§à¦²-à¦«à¦Ÿà§‹', desc: 'à¦ªà§à¦°à§‹ à¦›à¦¬à¦¿à¦œà§à§œà§‡ à¦—à§à¦°à§‡à¦¡à¦¿à§Ÿà§‡à¦¨à§à¦Ÿ à¦¶à¦¿à¦°à§‹à¦¨à¦¾à¦®' },
-  { id: 'editorial', name: 'à¦ªà¦¤à§à¦°à¦¿à¦•à¦¾ à¦®à¦¿à¦¨à¦¿à¦®à¦¾à¦²', desc: 'à¦ªà¦°à¦¿à¦šà§à¦›à¦¨à§à¦¨ à¦¸à¦¾à¦¦à¦¾ à¦•à¦¾à¦—à¦œà§‡à¦° à¦¸à¦‚à¦¬à¦¾à¦¦ à¦•à¦¾à¦°à§à¦¡' },
-  { id: 'side', name: 'à¦¸à¦¾à¦‡à¦¡ à¦¸à§à¦ªà§à¦²à¦¿à¦Ÿ', desc: 'à¦¬à¦¾à¦®à§‡ à¦›à¦¬à¦¿ à¦“ à¦¡à¦¾à¦¨à§‡ à¦—à¦¾à§ à¦ªà§à¦¯à¦¾à¦¨à§‡à¦²' },
+  { id: 'split', name: 'ক্লাসিক স্প্লিট', desc: 'সাদা ও থিম রঙের ২-স্তর কার্ড' },
+  { id: 'quote', name: 'উক্তি / বাণী কার্ড', desc: 'সাদা কোট কার্ড ও গোল পোর্ট্রেট' },
+  { id: 'overlay', name: 'ব্রেকিং ফুল-ফটো', desc: 'পুরো ছবিজুড়ে গ্রেডিয়েন্ট শিরোনাম' },
+  { id: 'editorial', name: 'পত্রিকা মিনিমাল', desc: 'পরিচ্ছন্ন সাদা কাগজের সংবাদ কার্ড' },
+  { id: 'side', name: 'সাইড স্প্লিট', desc: 'বামে ছবি ও ডানে গাঢ় প্যানেল' },
 ]
 
 const THEMES = [
-  { name: 'à¦¹à¦¾à¦‡-à¦Ÿà§‡à¦• à¦•à§à¦²à¦¾à¦¬ à¦¸à¦¬à§à¦œ', theme: '#0D5D20', accent: '#15803d' },
-  { name: 'à¦¸à¦¬à§à¦œ', theme: '#065f46', accent: '#10b981' },
-  { name: 'à¦—à¦¾à§ à¦¨à§€à¦²', theme: '#0f294a', accent: '#1d4ed8' },
-  { name: 'à¦²à¦¾à¦²', theme: '#990f15', accent: '#dc2626' },
-  { name: 'à¦•à¦¾à¦²à§‹', theme: '#18181b', accent: '#0D5D20' },
+  { name: 'হাই-টেক ক্লাব সবুজ', theme: '#0D5D20', accent: '#15803d' },
+  { name: 'সবুজ', theme: '#065f46', accent: '#10b981' },
+  { name: 'গাঢ় নীল', theme: '#0f294a', accent: '#1d4ed8' },
+  { name: 'লাল', theme: '#990f15', accent: '#dc2626' },
+  { name: 'কালো', theme: '#18181b', accent: '#0D5D20' },
 ]
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -153,7 +153,7 @@ function drawCoverPhoto(
   photoImg: HTMLImageElement | null,
   fx: number, fy: number, fw: number, fh: number,
   zoom: number, px: number, py: number,
-  emptyLabel = 'à¦à¦–à¦¾à¦¨à§‡ à¦¸à¦‚à¦¬à¦¾à¦¦à§‡à¦° à¦®à§‚à¦² à¦›à¦¬à¦¿ à¦¬à¦¸à¦¬à§‡',
+  emptyLabel = 'এখানে সংবাদের মূল ছবি বসবে',
   k = 1
 ) {
   if (photoImg && photoImg.naturalWidth > 0 && photoImg.naturalHeight > 0) {
@@ -356,7 +356,7 @@ function renderPhotocard(
     ctx.font = `700 ${110 * k}px Georgia, serif`
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
-    ctx.fillText('â€œ', cardX + 46 * k, cardY + 54 * k)
+    ctx.fillText('“', cardX + 46 * k, cardY + 54 * k)
     ctx.restore()
 
     // Quote text inside white card
@@ -395,7 +395,7 @@ function renderPhotocard(
     ctx.beginPath()
     ctx.arc(haloCx, 580 * k, 225 * k, 0, Math.PI * 2)
     ctx.clip()
-    drawCoverPhoto(ctx, photoImg, px, py, pw, ph, st.photoZoom, st.photoX, st.photoY, 'à¦ªà§‹à¦°à§à¦Ÿà§à¦°à§‡à¦Ÿ à¦›à¦¬à¦¿', k)
+    drawCoverPhoto(ctx, photoImg, px, py, pw, ph, st.photoZoom, st.photoX, st.photoY, 'পোর্ট্রেট ছবি', k)
     ctx.restore()
 
     ctx.save()
@@ -511,7 +511,7 @@ function renderPhotocard(
     ctx.beginPath()
     ctx.rect(fx, fy, fw, fh)
     ctx.clip()
-    drawCoverPhoto(ctx, photoImg, fx, fy, fw, fh, st.photoZoom, st.photoX, st.photoY, 'à¦à¦–à¦¾à¦¨à§‡ à¦¸à¦‚à¦¬à¦¾à¦¦à§‡à¦° à¦®à§‚à¦² à¦›à¦¬à¦¿ à¦¬à¦¸à¦¬à§‡', k)
+    drawCoverPhoto(ctx, photoImg, fx, fy, fw, fh, st.photoZoom, st.photoX, st.photoY, 'এখানে সংবাদের মূল ছবি বসবে', k)
     ctx.restore()
     ctx.strokeStyle = '#e4e4e7'
     ctx.lineWidth = 2 * k
@@ -531,7 +531,7 @@ function renderPhotocard(
     ctx.beginPath()
     ctx.rect(0, 0, splitX, cardBottom)
     ctx.clip()
-    drawCoverPhoto(ctx, photoImg, 0, 0, splitX, cardBottom, st.photoZoom, st.photoX, st.photoY, 'à¦¸à¦‚à¦¬à¦¾à¦¦à§‡à¦° à¦›à¦¬à¦¿', k)
+    drawCoverPhoto(ctx, photoImg, 0, 0, splitX, cardBottom, st.photoZoom, st.photoX, st.photoY, 'সংবাদের ছবি', k)
     ctx.restore()
 
     // Date pill on photo top-left
@@ -692,7 +692,7 @@ function renderPhotocard(
     ctx.save()
     roundRectPath(ctx, fx, fy, fw, fh, fr)
     ctx.clip()
-    drawCoverPhoto(ctx, photoImg, fx, fy, fw, fh, st.photoZoom, st.photoX, st.photoY, 'à¦à¦–à¦¾à¦¨à§‡ à¦¸à¦‚à¦¬à¦¾à¦¦à§‡à¦° à¦®à§‚à¦² à¦›à¦¬à¦¿ à¦¬à¦¸à¦¬à§‡', k)
+    drawCoverPhoto(ctx, photoImg, fx, fy, fw, fh, st.photoZoom, st.photoX, st.photoY, 'এখানে সংবাদের মূল ছবি বসবে', k)
     ctx.restore()
 
     ctx.save()
@@ -770,6 +770,7 @@ function readAsDataUrl(file: File): Promise<string> {
 }
 
 export function Photocard() {
+  useSEO({ title: 'ফটোকার্ড মেকার', description: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাবের ফটোকার্ড মেকার।', noindex: true })
   const cachedSite = readSiteCache()
   const todayBn = new Date().toLocaleDateString('bn-BD', { year: 'numeric', month: 'long', day: 'numeric' })
 
@@ -777,21 +778,21 @@ export function Photocard() {
     template: 'split',
     dateText: todayBn,
     logoUrl: cachedSite?.logo || '',
-    logoText: 'à¦¸à¦¿à¦ªà¦¿à¦†à¦‡ à¦¹à¦¾à¦‡-à¦Ÿà§‡à¦• à¦•à§à¦²à¦¾à¦¬',
+    logoText: 'সিপিআই হাই-টেক ক্লাব',
     photoUrl: '',
     photoZoom: 1,
     photoX: 50,
     photoY: 35,
-    headline: 'à¦•à§à¦¯à¦¾à¦®à§à¦ªà¦¾à¦¸ à¦¸à¦‚à¦¬à¦¾à¦¦à§‡à¦° à¦œà¦¨à§à¦¯ [[à¦•à§à¦®à¦¿à¦²à§à¦²à¦¾ à¦ªà¦²à¦¿à¦Ÿà§‡à¦•à¦¨à¦¿à¦• à¦‡à¦¨à¦¸à§à¦Ÿà¦¿à¦Ÿà¦¿à¦‰à¦Ÿ à¦¹à¦¾à¦‡-à¦Ÿà§‡à¦• à¦•à§à¦²à¦¾à¦¬à§‡à¦°]] à¦¸à¦¾à¦¥à§‡à¦‡ à¦¥à¦¾à¦•à§à¦¨',
+    headline: 'ক্যাম্পাস সংবাদের জন্য [[কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাবের]] সাথেই থাকুন',
     headlineSize: 52,
     headlineColor: '#fde047',
     highlightColor: '#ffffff',
     highlightStyle: 'text',
     highlightBg: '#0D5D20',
-    authorName: 'à¦¸à¦­à¦¾à¦ªà¦¤à¦¿ / à¦…à¦¤à¦¿à¦¥à¦¿ à¦¬à¦•à§à¦¤à¦¾',
-    authorRole: 'à¦•à§à¦®à¦¿à¦²à§à¦²à¦¾ à¦ªà¦²à¦¿à¦Ÿà§‡à¦•à¦¨à¦¿à¦• à¦‡à¦¨à¦¸à§à¦Ÿà¦¿à¦Ÿà¦¿à¦‰à¦Ÿ à¦¹à¦¾à¦‡-à¦Ÿà§‡à¦• à¦•à§à¦²à¦¾à¦¬',
-    ctaText: 'à¦¨à¦¿à¦‰à¦œ à¦²à¦¿à¦‚à¦• à¦•à¦®à§‡à¦¨à§à¦Ÿà§‡',
-    bottomBarText: 'à¦ªà§à¦°à¦¯à§à¦•à§à¦¤à¦¿, à¦¦à¦•à§à¦·à¦¤à¦¾, à¦‰à¦¦à§à¦­à¦¾à¦¬à¦¨ à¦“ à¦¸à§ƒà¦œà¦¨à¦¶à§€à¦²à¦¤à¦¾à§Ÿ à¦†à¦—à¦¾à¦®à§€à¦° à¦¦à¦¿à¦¶à¦¾ â€¢ à¦•à§à¦®à¦¿à¦²à§à¦²à¦¾ à¦ªà¦²à¦¿à¦Ÿà§‡à¦•à¦¨à¦¿à¦• à¦‡à¦¨à¦¸à§à¦Ÿà¦¿à¦Ÿà¦¿à¦‰à¦Ÿ à¦¹à¦¾à¦‡-à¦Ÿà§‡à¦• à¦•à§à¦²à¦¾à¦¬',
+    authorName: 'সভাপতি / অতিথি বক্তা',
+    authorRole: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাব',
+    ctaText: 'নিউজ লিংক কমেন্টে',
+    bottomBarText: 'প্রযুক্তি, দক্ষতা, উদ্ভাবন ও সৃজনশীলতায় আগামীর দিশা • কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাব',
     bottomBarColor: '#0D5D20',
     themeColor: '#0D5D20',
     accentColor: '#15803d',
@@ -808,6 +809,8 @@ export function Photocard() {
 
   useEffect(() => {
     Promise.all([
+      document.fonts?.load('400 24px "Siyam Rupali"', 'অআক'),
+      document.fonts?.load('700 24px "Siyam Rupali"', 'অআক'),
       document.fonts?.load('400 24px "DM Sans"'),
       document.fonts?.load('700 24px "DM Sans"'),
       document.fonts?.ready,
@@ -845,7 +848,7 @@ export function Photocard() {
       set(key, url)
       toast(msg)
     } catch {
-      toast('à¦›à¦¬à¦¿ à¦²à§‹à¦¡ à¦•à¦°à¦¾ à¦¯à¦¾à¦¯à¦¼à¦¨à¦¿')
+      toast('ছবি লোড করা যায়নি')
     }
   }
 
@@ -856,7 +859,7 @@ export function Photocard() {
     const s = el.selectionStart ?? v.length
     const e = el.selectionEnd ?? v.length
     if (s === e) {
-      const snippet = '[[à¦¹à¦¾à¦‡à¦²à¦¾à¦‡à¦Ÿ]]'
+      const snippet = '[[হাইলাইট]]'
       const next = v.slice(0, s) + snippet + v.slice(e)
       set('headline', next)
       requestAnimationFrame(() => {
@@ -882,7 +885,12 @@ export function Photocard() {
   const download4k = async (fmt: 'png' | 'jpg') => {
     setBusy(fmt)
     try {
-      if (document.fonts?.ready) await document.fonts.ready
+      await Promise.all([
+        document.fonts?.load('400 24px "Siyam Rupali"', 'অআক'),
+        document.fonts?.load('700 24px "Siyam Rupali"', 'অআক'),
+        document.fonts?.load('700 24px "DM Sans"'),
+        document.fonts?.ready,
+      ])
       const [freshLogo, freshPhoto] = await Promise.all([
         logoImg ? Promise.resolve(logoImg) : loadImage(st.logoUrl),
         photoImg ? Promise.resolve(photoImg) : loadImage(st.photoUrl),
@@ -900,10 +908,10 @@ export function Photocard() {
       a.click()
       document.body.removeChild(a)
       setTimeout(() => URL.revokeObjectURL(url), 15000)
-      toast(`4K ${fmt.toUpperCase()} (3840Ã—3840) à¦¡à¦¾à¦‰à¦¨à¦²à§‹à¦¡ à¦¶à§à¦°à§ à¦¹à¦¯à¦¼à§‡à¦›à§‡`)
+      toast(`4K ${fmt.toUpperCase()} (3840×3840) ডাউনলোড শুরু হয়েছে`)
     } catch (err) {
       console.error(err)
-      toast('4K à¦¡à¦¾à¦‰à¦¨à¦²à§‹à¦¡ à¦¤à§ˆà¦°à¦¿ à¦•à¦°à¦¾ à¦¯à¦¾à¦¯à¦¼à¦¨à¦¿')
+      toast('4K ডাউনলোড তৈরি করা যায়নি')
     } finally {
       setBusy(null)
     }
@@ -914,11 +922,11 @@ export function Photocard() {
       <header className="bg-white border-b-2 border-ink">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
           <div className="min-w-0">
-            <h1 className="text-lg sm:text-2xl font-bold text-red leading-snug">à¦«à¦Ÿà§‹à¦•à¦¾à¦°à§à¦¡ à¦®à§‡à¦•à¦¾à¦° (4K UHD)</h1>
-            <p className="text-xs sm:text-sm text-mute leading-snug">à¦•à§à¦®à¦¿à¦²à§à¦²à¦¾ à¦ªà¦²à¦¿à¦Ÿà§‡à¦•à¦¨à¦¿à¦• à¦‡à¦¨à¦¸à§à¦Ÿà¦¿à¦Ÿà¦¿à¦‰à¦Ÿ à¦¹à¦¾à¦‡-à¦Ÿà§‡à¦• à¦•à§à¦²à¦¾à¦¬ â€” à¦²à¦—à¦‡à¦¨ à¦›à¦¾à§œà¦¾à¦‡ à¦¤à¦¾à§Žà¦•à§à¦·à¦£à¦¿à¦• à¦¨à¦¿à¦‰à¦œ à¦«à¦Ÿà§‹à¦•à¦¾à¦°à§à¦¡ à¦¤à§ˆà¦°à¦¿ à¦“ 4K à¦¡à¦¾à¦‰à¦¨à¦²à§‹à¦¡</p>
+            <h1 className="text-lg sm:text-2xl font-bold text-red leading-snug">ফটোকার্ড মেকার (4K UHD)</h1>
+            <p className="text-xs sm:text-sm text-mute leading-snug">কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাব — লগইন ছাড়াই তাৎক্ষণিক নিউজ ফটোকার্ড তৈরি ও 4K ডাউনলোড</p>
           </div>
           <Link to="/" className="btn2 text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 bg-white shrink-0 w-full sm:w-auto">
-            <Fi n="home" />à¦®à§‚à¦² à¦ªà§‹à¦°à§à¦Ÿà¦¾à¦²à§‡ à¦«à¦¿à¦°à§à¦¨
+            <Fi n="home" />মূল পোর্টালে ফিরুন
           </Link>
         </div>
       </header>
@@ -935,7 +943,7 @@ export function Photocard() {
               onClick={() => download4k('png')}
               className="btn w-full text-sm inline-flex items-center justify-center gap-2 font-bold disabled:opacity-60"
             >
-              <Fi n="picture" />{busy === 'png' ? '4K à¦¤à§ˆà¦°à¦¿ à¦¹à¦šà§à¦›à§‡â€¦' : '4K PNG à¦¡à¦¾à¦‰à¦¨à¦²à§‹à¦¡'}
+              <Fi n="picture" />{busy === 'png' ? '4K তৈরি হচ্ছে…' : '4K PNG ডাউনলোড'}
             </button>
             <button
               type="button"
@@ -943,15 +951,15 @@ export function Photocard() {
               onClick={() => download4k('jpg')}
               className="btn2 bg-white w-full text-sm inline-flex items-center justify-center gap-2 font-bold disabled:opacity-60"
             >
-              <Fi n="picture" />{busy === 'jpg' ? '4K à¦¤à§ˆà¦°à¦¿ à¦¹à¦šà§à¦›à§‡â€¦' : '4K JPG à¦¡à¦¾à¦‰à¦¨à¦²à§‹à¦¡'}
+              <Fi n="picture" />{busy === 'jpg' ? '4K তৈরি হচ্ছে…' : '4K JPG ডাউনলোড'}
             </button>
           </div>
-          <p className="text-[11px] text-mute text-center">à¦†à¦‰à¦Ÿà¦ªà§à¦Ÿ à¦°à§‡à¦œà§‹à¦²à¦¿à¦‰à¦¶à¦¨: 3840 Ã— 3840 à¦ªà¦¿à¦•à§à¦¸à§‡à¦² (Full 4K UHD)</p>
+          <p className="text-[11px] text-mute text-center">আউটপুট রেজোলিউশন: 3840 × 3840 পিক্সেল (Full 4K UHD)</p>
         </section>
 
         <section className="lg:col-span-6 space-y-4 min-w-0">
           <div className="bg-white border border-line p-3.5 sm:p-4 space-y-3">
-            <h2 className="font-bold text-base sm:text-lg border-b border-line pb-1.5">à§¦. à¦«à¦Ÿà§‹à¦•à¦¾à¦°à§à¦¡ à¦¡à¦¿à¦œà¦¾à¦‡à¦¨ / à¦Ÿà§‡à¦®à¦ªà§à¦²à§‡à¦Ÿ</h2>
+            <h2 className="font-bold text-base sm:text-lg border-b border-line pb-1.5">০. ফটোকার্ড ডিজাইন / টেমপ্লেট</h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {TEMPLATES.map(tpl => (
                 <button
@@ -968,56 +976,56 @@ export function Photocard() {
           </div>
 
           <div className="bg-white border border-line p-3.5 sm:p-4 space-y-3">
-            <h2 className="font-bold text-base sm:text-lg border-b border-line pb-1.5">à§§. à¦‰à¦ªà¦°à§‡à¦° à¦¤à¦¾à¦°à¦¿à¦– à¦“ à¦²à§‹à¦—à§‹</h2>
+            <h2 className="font-bold text-base sm:text-lg border-b border-line pb-1.5">১. উপরের তারিখ ও লোগো</h2>
             <label className="block">
-              <span className="text-xs text-mute">à¦¤à¦¾à¦°à¦¿à¦– (à¦–à¦¾à¦²à¦¿ à¦°à¦¾à¦–à¦²à§‡ à¦¦à§‡à¦–à¦¾à¦¬à§‡ à¦¨à¦¾)</span>
-              <input className="inp mt-1 text-sm" value={st.dateText} onChange={e => set('dateText', e.target.value)} placeholder="à§¨à§© à¦®à¦¾à¦°à§à¦š à§¨à§¦à§¨à§¬" />
+              <span className="text-xs text-mute">তারিখ (খালি রাখলে দেখাবে না)</span>
+              <input className="inp mt-1 text-sm" value={st.dateText} onChange={e => set('dateText', e.target.value)} placeholder="২৩ মার্চ ২০২৬" />
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <label className="block min-w-0">
-                <span className="text-xs text-mute block mb-1">à¦²à§‹à¦—à§‹ à¦›à¦¬à¦¿ à¦†à¦ªà¦²à§‹à¦¡ (PNG/JPG)</span>
-                <input type="file" accept="image/*" className="block w-full max-w-full text-xs" onChange={e => pickFile(e, 'logoUrl', 'à¦²à§‹à¦—à§‹ à¦¯à§‹à¦— à¦¹à¦¯à¦¼à§‡à¦›à§‡')} />
+                <span className="text-xs text-mute block mb-1">লোগো ছবি আপলোড (PNG/JPG)</span>
+                <input type="file" accept="image/*" className="block w-full max-w-full text-xs" onChange={e => pickFile(e, 'logoUrl', 'লোগো যোগ হয়েছে')} />
               </label>
               <label className="block min-w-0">
-                <span className="text-xs text-mute">à¦¬à¦¿à¦•à¦²à§à¦ª à¦²à§‹à¦—à§‹ à¦Ÿà§‡à¦•à§à¦¸à¦Ÿ (à¦›à¦¬à¦¿ à¦¨à¦¾ à¦¦à¦¿à¦²à§‡)</span>
-                <input className="inp mt-1 text-sm" value={st.logoText} onChange={e => set('logoText', e.target.value)} placeholder="à¦¸à¦¿à¦ªà¦¿à¦†à¦‡ à¦¹à¦¾à¦‡-à¦Ÿà§‡à¦• à¦•à§à¦²à¦¾à¦¬" />
+                <span className="text-xs text-mute">বিকল্প লোগো টেক্সট (ছবি না দিলে)</span>
+                <input className="inp mt-1 text-sm" value={st.logoText} onChange={e => set('logoText', e.target.value)} placeholder="সিপিআই হাই-টেক ক্লাব" />
               </label>
             </div>
             {st.logoUrl && (
               <div className="flex items-center justify-between gap-2 bg-off border border-line px-3 py-2">
-                <img src={st.logoUrl} alt="à¦²à§‹à¦—à§‹" className="h-8 w-auto max-w-[160px] object-contain" />
+                <img src={st.logoUrl} alt="লোগো" className="h-8 w-auto max-w-[160px] object-contain" />
                 <button type="button" onClick={() => set('logoUrl', '')} className="text-red text-xs inline-flex items-center gap-1 shrink-0">
-                  <Fi n="trash" />à¦²à§‹à¦—à§‹ à¦¸à¦°à¦¾à¦¨
+                  <Fi n="trash" />লোগো সরান
                 </button>
               </div>
             )}
           </div>
 
           <div className="bg-white border border-line p-3.5 sm:p-4 space-y-3">
-            <h2 className="font-bold text-base sm:text-lg border-b border-line pb-1.5">à§¨. à¦®à§‚à¦² à¦›à¦¬à¦¿</h2>
+            <h2 className="font-bold text-base sm:text-lg border-b border-line pb-1.5">২. মূল ছবি</h2>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="btn cursor-pointer inline-flex items-center justify-center gap-1.5 text-sm w-full sm:w-auto">
-                <Fi n="picture" />{st.photoUrl ? 'à¦…à¦¨à§à¦¯ à¦›à¦¬à¦¿ à¦¨à¦¿à¦°à§à¦¬à¦¾à¦šà¦¨ à¦•à¦°à§à¦¨' : 'à¦›à¦¬à¦¿ à¦†à¦ªà¦²à§‹à¦¡ à¦•à¦°à§à¦¨'}
-                <input type="file" accept="image/*" className="hidden" onChange={e => pickFile(e, 'photoUrl', 'à¦›à¦¬à¦¿ à¦¯à§‹à¦— à¦¹à¦¯à¦¼à§‡à¦›à§‡')} />
+                <Fi n="picture" />{st.photoUrl ? 'অন্য ছবি নির্বাচন করুন' : 'ছবি আপলোড করুন'}
+                <input type="file" accept="image/*" className="hidden" onChange={e => pickFile(e, 'photoUrl', 'ছবি যোগ হয়েছে')} />
               </label>
               {st.photoUrl && (
                 <button type="button" onClick={() => set('photoUrl', '')} className="text-red text-xs inline-flex items-center gap-1">
-                  <Fi n="trash" />à¦›à¦¬à¦¿ à¦¸à¦°à¦¾à¦¨
+                  <Fi n="trash" />ছবি সরান
                 </button>
               )}
             </div>
             {st.photoUrl && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 text-xs">
                 <label className="block">
-                  <span className="text-mute">à¦œà§à¦® ({st.photoZoom.toFixed(1)}x)</span>
+                  <span className="text-mute">জুম ({st.photoZoom.toFixed(1)}x)</span>
                   <input type="range" min={1} max={2.5} step={0.05} value={st.photoZoom} onChange={e => set('photoZoom', Number(e.target.value))} className="w-full accent-red" />
                 </label>
                 <label className="block">
-                  <span className="text-mute">à¦¡à¦¾à¦¨à§‡-à¦¬à¦¾à¦®à§‡ ({st.photoX}%)</span>
+                  <span className="text-mute">ডানে-বামে ({st.photoX}%)</span>
                   <input type="range" min={0} max={100} value={st.photoX} onChange={e => set('photoX', Number(e.target.value))} className="w-full accent-red" />
                 </label>
                 <label className="block">
-                  <span className="text-mute">à¦‰à¦ªà¦°-à¦¨à¦¿à¦š ({st.photoY}%)</span>
+                  <span className="text-mute">উপর-নিচ ({st.photoY}%)</span>
                   <input type="range" min={0} max={100} value={st.photoY} onChange={e => set('photoY', Number(e.target.value))} className="w-full accent-red" />
                 </label>
               </div>
@@ -1025,10 +1033,10 @@ export function Photocard() {
           </div>
 
           <div className="bg-white border border-line p-3.5 sm:p-4 space-y-3">
-            <h2 className="font-bold text-base sm:text-lg border-b border-line pb-1.5">à§©. à¦¶à¦¿à¦°à§‹à¦¨à¦¾à¦®, à¦¹à¦¾à¦‡à¦²à¦¾à¦‡à¦Ÿ à¦“ à¦¨à¦¿à¦šà§‡à¦° à¦¬à§à¦¯à¦¾à¦œ</h2>
+            <h2 className="font-bold text-base sm:text-lg border-b border-line pb-1.5">৩. শিরোনাম, হাইলাইট ও নিচের ব্যাজ</h2>
             <label className="block">
-              <span className="text-xs text-mute">à¦®à§‚à¦² à¦¶à¦¿à¦°à§‹à¦¨à¦¾à¦® / à¦‰à¦¦à§à¦§à§ƒà¦¤à¦¿ (à¦¯à§‡à¦•à§‹à¦¨à§‹ à¦…à¦‚à¦¶ à¦°à¦™à¦¿à¦¨ à¦•à¦°à¦¤à§‡ `[[à¦²à§‡à¦–à¦¾]]` à¦¬à§à¦¯à¦¬à¦¹à¦¾à¦° à¦•à¦°à§à¦¨)</span>
-              <textarea ref={headlineRef} rows={3} className="inp mt-1 text-sm" value={st.headline} onChange={e => set('headline', e.target.value)} placeholder="à¦¸à¦‚à¦¬à¦¾à¦¦à§‡à¦° à¦¶à¦¿à¦°à§‹à¦¨à¦¾à¦® à¦²à¦¿à¦–à§à¦¨â€¦" />
+              <span className="text-xs text-mute">মূল শিরোনাম / উদ্ধৃতি (যেকোনো অংশ রঙিন করতে `[[লেখা]]` ব্যবহার করুন)</span>
+              <textarea ref={headlineRef} rows={3} className="inp mt-1 text-sm" value={st.headline} onChange={e => set('headline', e.target.value)} placeholder="সংবাদের শিরোনাম লিখুন…" />
             </label>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -1036,103 +1044,103 @@ export function Photocard() {
                 type="button"
                 onClick={toggleHighlightSelection}
                 className="btn2 text-xs px-2.5 py-1.5 inline-flex items-center gap-1 border-red text-red bg-white"
-                title="à¦†à¦—à§‡ à¦²à§‡à¦–à¦¾ à¦¸à¦¿à¦²à§‡à¦•à§à¦Ÿ à¦•à¦°à§‡ à¦à¦‡ à¦¬à¦¾à¦Ÿà¦¨à§‡ à¦šà¦¾à¦ªà§à¦¨"
+                title="আগে লেখা সিলেক্ট করে এই বাটনে চাপুন"
               >
-                <Fi n="pencil" />à¦¸à¦¿à¦²à§‡à¦•à§à¦Ÿ à¦•à¦°à¦¾ à¦²à§‡à¦–à¦¾ à¦¹à¦¾à¦‡à¦²à¦¾à¦‡à¦Ÿ (`[[ ]]`)
+                <Fi n="pencil" />সিলেক্ট করা লেখা হাইলাইট (`[[ ]]`)
               </button>
               {/\[\[[\s\S]*?\]\]/.test(st.headline) && (
                 <button type="button" onClick={clearHighlights} className="btn2 text-xs px-2.5 py-1.5 bg-white">
-                  à¦¹à¦¾à¦‡à¦²à¦¾à¦‡à¦Ÿ à¦¸à¦°à¦¾à¦¨
+                  হাইলাইট সরান
                 </button>
               )}
             </div>
 
             <div className="border border-line bg-off/50 p-3 space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-bold text-ink">à¦¹à¦¾à¦‡à¦²à¦¾à¦‡à¦Ÿ à¦•à¦°à¦¾ à¦…à¦‚à¦¶à§‡à¦° à¦§à¦°à¦¨ (`[[...]]`):</span>
+                <span className="font-bold text-ink">হাইলাইট করা অংশের ধরন (`[[...]]`):</span>
                 <div className="flex gap-1.5">
                   <button type="button" onClick={() => set('highlightStyle', 'text')} className={'px-2.5 py-1 border ' + (st.highlightStyle === 'text' ? 'bg-red text-white border-red' : 'bg-white border-line')}>
-                    à¦¶à§à¦§à§ à¦²à§‡à¦–à¦¾à¦° à¦°à¦™
+                    শুধু লেখার রঙ
                   </button>
                   <button type="button" onClick={() => set('highlightStyle', 'bg')} className={'px-2.5 py-1 border ' + (st.highlightStyle === 'bg' ? 'bg-red text-white border-red' : 'bg-white border-line')}>
-                    à¦¬à§à¦¯à¦¾à¦•à¦—à§à¦°à¦¾à¦‰à¦¨à§à¦¡ à¦¬à¦•à§à¦¸à¦¸à¦¹
+                    ব্যাকগ্রাউন্ড বক্সসহ
                   </button>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-mute">à¦¹à¦¾à¦‡à¦²à¦¾à¦‡à¦Ÿ à¦²à§‡à¦–à¦¾à¦° à¦°à¦™:</span>
-                {[['#ffffff', 'à¦¸à¦¾à¦¦à¦¾'], ['#fde047', 'à¦¹à¦²à§à¦¦'], ['#7dd3fc', 'à¦†à¦•à¦¾à¦¶à¦¿'], ['#86efac', 'à¦¹à¦¾à¦²à¦•à¦¾ à¦¸à¦¬à§à¦œ'], ['#18181b', 'à¦•à¦¾à¦²à§‹']].map(([c, l]) => (
+                <span className="text-mute">হাইলাইট লেখার রঙ:</span>
+                {[['#ffffff', 'সাদা'], ['#fde047', 'হলুদ'], ['#7dd3fc', 'আকাশি'], ['#86efac', 'হালকা সবুজ'], ['#18181b', 'কালো']].map(([c, l]) => (
                   <button key={c} type="button" onClick={() => set('highlightColor', c)} className={'px-2 py-1 border ' + (st.highlightColor === c ? 'border-red font-bold bg-white' : 'border-line bg-white')}>
                     {l}
                   </button>
                 ))}
-                <input type="color" aria-label="à¦¹à¦¾à¦‡à¦²à¦¾à¦‡à¦Ÿ à¦²à§‡à¦–à¦¾à¦° à¦•à¦¾à¦¸à§à¦Ÿà¦® à¦°à¦™" value={st.highlightColor} onChange={e => set('highlightColor', e.target.value)} className="h-7 w-9 border border-line cursor-pointer" />
+                <input type="color" aria-label="হাইলাইট লেখার কাস্টম রঙ" value={st.highlightColor} onChange={e => set('highlightColor', e.target.value)} className="h-7 w-9 border border-line cursor-pointer" />
               </div>
               {st.highlightStyle === 'bg' && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-mute">à¦¹à¦¾à¦‡à¦²à¦¾à¦‡à¦Ÿ à¦¬à¦•à§à¦¸à§‡à¦° à¦°à¦™:</span>
-                  {[['#0D5D20', 'à¦¸à¦¬à§à¦œ'], ['#18181b', 'à¦•à¦¾à¦²à§‹'], ['#facc15', 'à¦¹à¦²à§à¦¦'], ['#1d4ed8', 'à¦¨à§€à¦²'], ['#dc2626', 'à¦²à¦¾à¦²'], ['#ffffff', 'à¦¸à¦¾à¦¦à¦¾']].map(([c, l]) => (
+                  <span className="text-mute">হাইলাইট বক্সের রঙ:</span>
+                  {[['#0D5D20', 'সবুজ'], ['#18181b', 'কালো'], ['#facc15', 'হলুদ'], ['#1d4ed8', 'নীল'], ['#dc2626', 'লাল'], ['#ffffff', 'সাদা']].map(([c, l]) => (
                     <button key={c} type="button" onClick={() => set('highlightBg', c)} className={'px-2 py-1 border ' + (st.highlightBg === c ? 'border-red font-bold bg-white' : 'border-line bg-white')}>
                       {l}
                     </button>
                   ))}
-                  <input type="color" aria-label="à¦¹à¦¾à¦‡à¦²à¦¾à¦‡à¦Ÿ à¦¬à¦•à§à¦¸à§‡à¦° à¦•à¦¾à¦¸à§à¦Ÿà¦® à¦°à¦™" value={st.highlightBg} onChange={e => set('highlightBg', e.target.value)} className="h-7 w-9 border border-line cursor-pointer" />
+                  <input type="color" aria-label="হাইলাইট বক্সের কাস্টম রঙ" value={st.highlightBg} onChange={e => set('highlightBg', e.target.value)} className="h-7 w-9 border border-line cursor-pointer" />
                 </div>
               )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
               <label className="block text-xs">
-                <span className="text-mute">à¦²à§‡à¦–à¦¾à¦° à¦†à¦•à¦¾à¦° ({st.headlineSize}px)</span>
+                <span className="text-mute">লেখার আকার ({st.headlineSize}px)</span>
                 <input type="range" min={34} max={76} value={st.headlineSize} onChange={e => set('headlineSize', Number(e.target.value))} className="w-full accent-red mt-1" />
               </label>
               <div className="text-xs">
-                <span className="text-mute block mb-1">à¦®à§‚à¦² à¦²à§‡à¦–à¦¾à¦° à¦°à¦™</span>
+                <span className="text-mute block mb-1">মূল লেখার রঙ</span>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {[['#fde047', 'à¦¹à¦²à§à¦¦'], ['#ffffff', 'à¦¸à¦¾à¦¦à¦¾'], ['#fef08a', 'à¦¹à¦¾à¦²à¦•à¦¾ à¦¹à¦²à§à¦¦']].map(([c, l]) => (
+                  {[['#fde047', 'হলুদ'], ['#ffffff', 'সাদা'], ['#fef08a', 'হালকা হলুদ']].map(([c, l]) => (
                     <button key={c} type="button" onClick={() => set('headlineColor', c)} className={'px-2.5 py-1 border ' + (st.headlineColor === c ? 'border-red font-bold bg-off' : 'border-line')}>
                       {l}
                     </button>
                   ))}
-                  <input type="color" aria-label="à¦•à¦¾à¦¸à§à¦Ÿà¦® à¦²à§‡à¦–à¦¾à¦° à¦°à¦™" value={st.headlineColor} onChange={e => set('headlineColor', e.target.value)} className="h-7 w-9 border border-line cursor-pointer" />
+                  <input type="color" aria-label="কাস্টম লেখার রঙ" value={st.headlineColor} onChange={e => set('headlineColor', e.target.value)} className="h-7 w-9 border border-line cursor-pointer" />
                 </div>
               </div>
             </div>
             {st.template === 'quote' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <label className="block">
-                  <span className="text-xs text-mute">à¦¬à¦•à§à¦¤à¦¾ / à¦²à§‡à¦–à¦•à§‡à¦° à¦¨à¦¾à¦®</span>
-                  <input className="inp mt-1 text-sm" value={st.authorName} onChange={e => set('authorName', e.target.value)} placeholder="à¦¨à¦¾à¦® à¦²à¦¿à¦–à§à¦¨" />
+                  <span className="text-xs text-mute">বক্তা / লেখকের নাম</span>
+                  <input className="inp mt-1 text-sm" value={st.authorName} onChange={e => set('authorName', e.target.value)} placeholder="নাম লিখুন" />
                 </label>
                 <label className="block">
-                  <span className="text-xs text-mute">à¦ªà¦¦à¦¬à¦¿ / à¦ªà¦°à¦¿à¦šà¦¿à¦¤à¦¿</span>
-                  <input className="inp mt-1 text-sm" value={st.authorRole} onChange={e => set('authorRole', e.target.value)} placeholder="à¦ªà¦¦à¦¬à¦¿ à¦²à¦¿à¦–à§à¦¨" />
+                  <span className="text-xs text-mute">পদবি / পরিচিতি</span>
+                  <input className="inp mt-1 text-sm" value={st.authorRole} onChange={e => set('authorRole', e.target.value)} placeholder="পদবি লিখুন" />
                 </label>
               </div>
             )}
             <label className="block">
-              <span className="text-xs text-mute">{st.template === 'quote' ? 'à¦¬à¦¾à¦® à¦¨à¦¿à¦šà§‡à¦° à¦Ÿà§à¦¯à¦¾à¦— / à¦¹à§à¦¯à¦¾à¦¶à¦Ÿà§à¦¯à¦¾à¦—' : 'à¦¨à¦¿à¦šà§‡à¦° à¦¬à§à¦¯à¦¾à¦œ à¦Ÿà§‡à¦•à§à¦¸à¦Ÿ (à¦–à¦¾à¦²à¦¿ à¦°à¦¾à¦–à¦²à§‡ à¦²à§à¦•à¦¾à¦¨à§‹ à¦¥à¦¾à¦•à¦¬à§‡)'}</span>
-              <input className="inp mt-1 text-sm" value={st.ctaText} onChange={e => set('ctaText', e.target.value)} placeholder="à¦¨à¦¿à¦‰à¦œ à¦²à¦¿à¦‚à¦• à¦•à¦®à§‡à¦¨à§à¦Ÿà§‡" />
+              <span className="text-xs text-mute">{st.template === 'quote' ? 'বাম নিচের ট্যাগ / হ্যাশট্যাগ' : 'নিচের ব্যাজ টেক্সট (খালি রাখলে লুকানো থাকবে)'}</span>
+              <input className="inp mt-1 text-sm" value={st.ctaText} onChange={e => set('ctaText', e.target.value)} placeholder="নিউজ লিংক কমেন্টে" />
             </label>
             <div className="border-t border-line pt-3 space-y-2">
               <label className="block">
-                <span className="text-xs font-bold text-ink">à¦à¦•à¦¦à¦® à¦¨à¦¿à¦šà§‡à¦° à¦¸à¦¾à¦¦à¦¾ à¦…à¦‚à¦¶ â€” à¦²à¦¿à¦‚à¦• à¦¬à¦¾ à¦¬à¦¾à¦£à§€ (à¦–à¦¾à¦²à¦¿ à¦°à¦¾à¦–à¦²à§‡ à¦²à§à¦•à¦¾à¦¨à§‹ à¦¥à¦¾à¦•à¦¬à§‡)</span>
-                <input className="inp mt-1 text-sm" value={st.bottomBarText} onChange={e => set('bottomBarText', e.target.value)} placeholder="à¦¯à§‡à¦®à¦¨: à¦•à§à¦®à¦¿à¦²à§à¦²à¦¾ à¦ªà¦²à¦¿à¦Ÿà§‡à¦•à¦¨à¦¿à¦• à¦‡à¦¨à¦¸à§à¦Ÿà¦¿à¦Ÿà¦¿à¦‰à¦Ÿ à¦¹à¦¾à¦‡-à¦Ÿà§‡à¦• à¦•à§à¦²à¦¾à¦¬ à¦…à¦¥à¦¬à¦¾ à¦à¦•à¦Ÿà¦¿ à¦¬à¦¾à¦£à§€" />
+                <span className="text-xs font-bold text-ink">একদম নিচের সাদা অংশ — লিংক বা বাণী (খালি রাখলে লুকানো থাকবে)</span>
+                <input className="inp mt-1 text-sm" value={st.bottomBarText} onChange={e => set('bottomBarText', e.target.value)} placeholder="যেমন: কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাব অথবা একটি বাণী" />
               </label>
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-mute">à¦¸à¦¾à¦¦à¦¾ à¦…à¦‚à¦¶à§‡à¦° à¦²à§‡à¦–à¦¾à¦° à¦°à¦™:</span>
-                {[['#0D5D20', 'à¦•à§à¦²à¦¾à¦¬ à¦¸à¦¬à§à¦œ'], ['#18181b', 'à¦•à¦¾à¦²à§‹'], ['#0f294a', 'à¦—à¦¾à§ à¦¨à§€à¦²'], ['#990f15', 'à¦—à¦¾à§ à¦²à¦¾à¦²']].map(([c, l]) => (
+                <span className="text-mute">সাদা অংশের লেখার রঙ:</span>
+                {[['#0D5D20', 'ক্লাব সবুজ'], ['#18181b', 'কালো'], ['#0f294a', 'গাঢ় নীল'], ['#990f15', 'গাঢ় লাল']].map(([c, l]) => (
                   <button key={c} type="button" onClick={() => set('bottomBarColor', c)} className={'px-2 py-1 border ' + (st.bottomBarColor === c ? 'border-red font-bold bg-off' : 'border-line bg-white')}>
                     {l}
                   </button>
                 ))}
-                <input type="color" aria-label="à¦¸à¦¾à¦¦à¦¾ à¦…à¦‚à¦¶à§‡à¦° à¦•à¦¾à¦¸à§à¦Ÿà¦® à¦²à§‡à¦–à¦¾à¦° à¦°à¦™" value={st.bottomBarColor} onChange={e => set('bottomBarColor', e.target.value)} className="h-7 w-9 border border-line cursor-pointer" />
+                <input type="color" aria-label="সাদা অংশের কাস্টম লেখার রঙ" value={st.bottomBarColor} onChange={e => set('bottomBarColor', e.target.value)} className="h-7 w-9 border border-line cursor-pointer" />
               </div>
             </div>
           </div>
 
           <div className="bg-white border border-line p-3.5 sm:p-4 space-y-3">
-            <h2 className="font-bold text-base sm:text-lg border-b border-line pb-1.5">à§ª. à¦•à¦¾à¦°à§à¦¡à§‡à¦° à¦¥à¦¿à¦® à¦“ à¦°à¦™</h2>
+            <h2 className="font-bold text-base sm:text-lg border-b border-line pb-1.5">৪. কার্ডের থিম ও রঙ</h2>
             <div className="flex flex-wrap gap-2">
               {THEMES.map(t => (
                 <button
@@ -1148,11 +1156,11 @@ export function Photocard() {
             </div>
             <div className="flex flex-wrap gap-4 text-xs pt-1">
               <label className="inline-flex items-center gap-2">
-                <span className="text-mute">à¦¨à¦¿à¦šà§‡à¦° à¦®à§‚à¦² à¦°à¦™:</span>
+                <span className="text-mute">নিচের মূল রঙ:</span>
                 <input type="color" value={st.themeColor} onChange={e => set('themeColor', e.target.value)} className="h-7 w-10 border border-line cursor-pointer" />
               </label>
               <label className="inline-flex items-center gap-2">
-                <span className="text-mute">à¦…à§à¦¯à¦¾à¦•à§à¦¸à§‡à¦¨à§à¦Ÿ / à¦¬à¦°à§à¦¡à¦¾à¦° à¦°à¦™:</span>
+                <span className="text-mute">অ্যাক্সেন্ট / বর্ডার রঙ:</span>
                 <input type="color" value={st.accentColor} onChange={e => set('accentColor', e.target.value)} className="h-7 w-10 border border-line cursor-pointer" />
               </label>
             </div>

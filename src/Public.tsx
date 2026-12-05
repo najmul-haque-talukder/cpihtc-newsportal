@@ -1,6 +1,6 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { api, useQ, dt, L, cl, Fi, toast, renderRichText, prefetch, primeCache } from './lib'
+import { api, useQ, dt, L, cl, Fi, toast, renderRichText, prefetch, primeCache, useSEO } from './lib'
 import { InlineAdBanner, readSiteCache } from './Ads'
 const SITE_NAME = 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাব'
 const REL = ['সদস্য', 'অ্যালামনাই', 'শিক্ষার্থী', 'প্রতিভাবান ও দক্ষ', 'শিক্ষক', 'সাংবাদিক', 'কর্মকর্তা', 'অতিথি', 'অন্যান্য']
@@ -60,6 +60,7 @@ export function Home() {
     }
     return d
   }), [], '/home')
+  useSEO({ description: home?.site?.tagline || `${SITE_NAME} — ক্যাম্পাস, প্রযুক্তি, দক্ষতা ও সাম্প্রতিক সংবাদের ডিজিটাল পোর্টাল`, image: home?.site?.logo, path: '/' })
   if (home === undefined) return <Sk />
   const j = home?.journal || []
   const p = home?.people || []
@@ -78,16 +79,17 @@ export function Home() {
       : <section className="py-6"><JCard e={f} big /></section>)
       : <Empty m="এখনো কোনো সংবাদ প্রকাশিত হয়নি। প্রশাসক প্যানেল থেকে প্রথম সংবাদটি যোগ করুন।" />}
     {r.length > 4 && <><H t="আরও সাম্প্রতিক সংবাদ" to="/news" /><Grid c="md:grid-cols-3">{r.slice(4).map((e: any) => <JCard key={e.id} e={e} />)}</Grid></>}
-    <H t="কার্যনির্বাহী কমিটি" to="/committee" />{cm.length ? <Grid c="md:grid-cols-3 lg:grid-cols-4">{cm.map((c: any) => <CCard key={c.id} c={c} />)}</Grid> : <Empty m="এখনো কোনো কমিটির তথ্য যোগ করা হয়নি।" />}
     <H t="শিক্ষার্থীদের লেখালেখি ও কবিতা" to="/writings" />{w.length ? <Grid c="md:grid-cols-3">{w.map((e: any) => <JCard key={e.id} e={e} />)}</Grid> : <Empty m="এখনো কোনো কবিতা বা লেখা প্রকাশিত হয়নি।" />}
     <H t="ট্যালেন্ট ও দক্ষতা" to="/talent" />{(tl.length || sp.length) ? <div className="space-y-6">{!!sp.length && <Grid c="md:grid-cols-3 lg:grid-cols-4">{sp.map((x: any) => <PCard key={x.id} p={x} />)}</Grid>}{!!tl.length && <Grid c="md:grid-cols-3">{tl.map((e: any) => <JCard key={e.id} e={e} />)}</Grid>}</div> : <Empty m="এখনো কোনো ট্যালেন্ট বা দক্ষতা প্রোফাইল যোগ করা হয়নি।" />}
     <H t="অ্যালামনাই" to="/alumni" />{(al.length || ap.length) ? <div className="space-y-6">{!!al.length && <Grid c="md:grid-cols-3 lg:grid-cols-4">{al.map((x: any) => <PCard key={x.id} p={x} />)}</Grid>}{!!ap.length && <Grid c="md:grid-cols-3">{ap.map((e: any) => <JCard key={e.id} e={e} />)}</Grid>}</div> : <Empty m="এখনো কোনো অ্যালামনাই তথ্য যোগ করা হয়নি।" />}
     <H t="সদস্য ও ব্যক্তিত্ব" to="/people" />{p?.length ? <Grid c="md:grid-cols-3 lg:grid-cols-4">{p.map((x: any) => <PCard key={x.id} p={x} />)}</Grid> : <Empty m="এখনো কোনো প্রোফাইল যোগ করা হয়নি।" />}
     <H t="ছবির গ্যালারি" to="/gallery" />{m?.length ? <Grid c="lg:grid-cols-4">{m.map((x: any) => <MCard key={x.id} m={x} />)}</Grid> : <Empty m="এখনো কোনো ছবি যোগ করা হয়নি।" />}
+    <H t="কার্যনির্বাহী কমিটি" to="/committee" />{cm.length ? <Grid c="md:grid-cols-3 lg:grid-cols-4">{cm.map((c: any) => <CCard key={c.id} c={c} />)}</Grid> : <Empty m="এখনো কোনো কমিটির তথ্য যোগ করা হয়নি।" />}
   </div>
 }
 
 export function Journal() {
+  useSEO({ title: 'সাম্প্রতিক সংবাদ', description: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাবের সাম্প্রতিক ক্যাম্পাস, প্রযুক্তি ও শিক্ষা বিষয়ক সংবাদ।', path: '/news' })
   const [q, setQ] = useState(''); const [cat, setCat] = useState(''); const [yr, setYr] = useState(''); const [lim, setLim] = useState(9)
   const cats = useQ(() => api('/categories'), [], '/categories')
   const y = new Date().getFullYear()
@@ -111,6 +113,7 @@ const WRITING_TABS = [
 ]
 
 export function Writings() {
+  useSEO({ title: 'শিক্ষার্থীদের লেখালেখি ও কবিতা', description: 'শিক্ষার্থীদের কবিতা, গল্প, সাহিত্য, মতামত ও সৃজনশীল লেখা।', path: '/writings' })
   const [q, setQ] = useState(''); const [tab, setTab] = useState(WRITING_TABS[0][0]); const [yr, setYr] = useState(''); const [lim, setLim] = useState(9)
   const y = new Date().getFullYear()
   const wUrl = `/journal?limit=${lim + 1}&catSlug=${encodeURIComponent(tab)}&q=${encodeURIComponent(q)}&year=${yr}`
@@ -133,6 +136,7 @@ export function Writings() {
 }
 
 export function Talent() {
+  useSEO({ title: 'ট্যালেন্ট ও দক্ষতা', description: 'শিক্ষার্থীদের কারিগরি দক্ষতা, উদ্ভাবন, প্রজেক্ট, পুরস্কার ও সৃজনশীল প্রতিভার প্রদর্শনী।', path: '/talent' })
   const [q, setQ] = useState('')
   const pUrl = `/people?skilled=1&q=${encodeURIComponent(q)}`
   const jUrl = `/journal?limit=12&catSlug=talent-skills&q=${encodeURIComponent(q)}`
@@ -165,6 +169,7 @@ const COMMITTEE_GROUPS = [
 ]
 
 export function CommitteePage() {
+  useSEO({ title: 'কমিটি ও নেতৃত্ব', description: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাবের কার্যনির্বাহী কমিটি, উপদেষ্টা পরিষদ ও পূর্ববর্তী নেতৃত্ব।', path: '/committee' })
   const [grp, setGrp] = useState('executive')
   const [q, setQ] = useState('')
   const cUrl = `/committee?group=${grp}&q=${encodeURIComponent(q)}`
@@ -202,6 +207,7 @@ export function CommitteePage() {
 }
 
 export function Alumni() {
+  useSEO({ title: 'অ্যালামনাই', description: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট ও হাই-টেক ক্লাবের প্রাক্তন শিক্ষার্থীদের পরিচিতি, অর্জন ও অনুপ্রেরণামূলক গল্প।', path: '/alumni' })
   const [q, setQ] = useState('')
   const pUrl = `/people?rel=${encodeURIComponent('অ্যালামনাই')}&q=${encodeURIComponent(q)}`
   const jUrl = `/journal?limit=12&catSlug=alumni&q=${encodeURIComponent(q)}`
@@ -224,6 +230,7 @@ export function Article() {
   const { slug } = useParams()
   const aUrl = '/journal/' + encodeURIComponent(slug || '')
   const a = useQ(() => api(aUrl), [slug], aUrl)
+  useSEO({ title: a ? a.title : 'সংবাদ', description: a?.excerpt || a?.content || '', image: a?.cover_image, type: 'article', path: `/news/${slug || ''}` })
   const relUrl = a ? `/journal?limit=3&cat=${a.category_id || ''}&exclude=${a.id}` : ''
   const rel = useQ(() => a ? api(relUrl) : [], [a?.id], relUrl || undefined)
   if (a === undefined) return <Sk />; if (!a) return <NotFound />
@@ -251,6 +258,7 @@ export function Article() {
 }
 
 export function People() {
+  useSEO({ title: 'সদস্য ও ব্যক্তিত্ব', description: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাবের সদস্য, শিক্ষক ও ক্যাম্পাসের বিশিষ্ট ব্যক্তিবর্গ।', path: '/people' })
   const [q, setQ] = useState(''); const [rl, setRl] = useState(''); const [so, setSo] = useState('created_at')
   const pUrl = `/people?q=${encodeURIComponent(q)}&rel=${encodeURIComponent(rl)}&sort=${so}`
   const rows = useQ(() => api(pUrl), [q, rl, so], pUrl)
@@ -444,6 +452,7 @@ export function Person() {
   const { slug } = useParams()
   const pUrl = '/people/' + encodeURIComponent(slug || '')
   const p = useQ(() => api(pUrl), [slug], pUrl)
+  useSEO({ title: p ? p.name : 'সদস্য ও ব্যক্তিত্ব', description: p?.introduction || p?.biography || p?.headline || '', image: p?.profile_image, type: 'profile', path: `/people/${slug || ''}` })
   if (p === undefined) return <Sk />; if (!p) return <NotFound />
   const ms = (p.memory_people || []).map((x: any) => x.memories).filter((x: any) => x), js = (p.journal_people || []).map((x: any) => x.journal_entries).filter((x: any) => x)
   return <EditorialSheet
@@ -470,6 +479,7 @@ export function Person() {
 }
 
 export function Memories() {
+  useSEO({ title: 'ছবির গ্যালারি', description: 'ক্যাম্পাসের অনুষ্ঠান, সেমিনার, সাংস্কৃতিক আয়োজন ও বিশেষ মুহূর্তের ছবির গ্যালারি।', path: '/gallery' })
   const [yr, setYr] = useState(''); const [q, setQ] = useState(''); const y = new Date().getFullYear()
   const mUrl = `/memories?q=${encodeURIComponent(q)}&year=${yr}`
   const rows = useQ(() => api(mUrl), [yr, q], mUrl)
@@ -483,8 +493,9 @@ export function Memory() {
   const { slug } = useParams()
   const mUrl = '/memories/' + encodeURIComponent(slug || '')
   const m = useQ(() => api(mUrl), [slug], mUrl)
+  const lead = m?.memory_gallery?.[0]
+  useSEO({ title: m ? m.title : 'ছবির গ্যালারি', description: m?.excerpt || m?.description || '', image: lead?.image_url, type: 'article', path: `/gallery/${slug || ''}` })
   if (m === undefined) return <Sk />; if (!m) return <NotFound />
-  const lead = m.memory_gallery?.[0]
   return <EditorialSheet
     breadcrumb={<><Link to="/">প্রচ্ছদ</Link> / <Link to="/gallery">ছবির গ্যালারি</Link> / {m.title}</>}
     badge="ছবির গ্যালারি"
@@ -507,6 +518,7 @@ export function Memory() {
 
 export function Search() {
   const [sp] = useSearchParams(); const q = cl(sp.get('q') || '')
+  useSEO({ title: q ? `“${q}” — অনুসন্ধান` : 'অনুসন্ধান', noindex: true })
   const r = useQ(() => api('/search?q=' + encodeURIComponent(q)), [q])
   return <div className="py-6"><h2 className="text-2xl sm:text-3xl font-bold">“{q}” — অনুসন্ধানের ফলাফল</h2>{r === undefined ? <Sk /> : !r || !((r.j?.length || 0) + (r.p?.length || 0) + (r.m?.length || 0) + (r.c?.length || 0)) ? <Empty m="কিছু পাওয়া যায়নি। অন্য শব্দে চেষ্টা করুন।" /> : <>
     {!!r.j?.length && <><H t="সংবাদ ও লেখা" /><Grid c="md:grid-cols-3">{r.j.map((e: any) => <JCard key={e.id} e={e} />)}</Grid></>}
@@ -533,6 +545,7 @@ const DEFAULT_ABOUT_BIO = `কুমিল্লা পলিটেকনিক 
 
 export function About() {
   const a = useQ(() => api('/about'), [], '/about')
+  useSEO({ title: 'আমাদের সম্পর্কে', description: a?.tagline || 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাবের ক্যাম্পাস সংবাদ ও প্রযুক্তি প্ল্যাটফর্ম সম্পর্কে জানুন।', image: a?.photo, path: '/about' })
   if (a === undefined) return <Sk />
   const name = a?.name || SITE_NAME
   const quote = a?.tagline || 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাবের ক্যাম্পাস সংবাদ, শিক্ষার্থীদের কণ্ঠস্বর ও বস্তুনিষ্ঠ সাংবাদিকতার বিশ্বস্ত ডিজিটাল মাধ্যম।'
@@ -552,4 +565,7 @@ export function About() {
     footerLabel="আমাদের সম্পর্কে"
   />
 }
-export const NotFound = () => <div className="text-center py-24"><h2 className="text-7xl font-bold text-red">৪০৪</h2><p className="text-xl my-3">দুঃখিত, এই পাতাটি খুঁজে পাওয়া যায়নি।</p><Link to="/" className="btn inline-flex items-center gap-1.5"><Fi n="home" />প্রচ্ছদে ফিরুন</Link></div>
+export function NotFound() {
+  useSEO({ title: '৪০৪ — পাতাটি পাওয়া যায়নি', noindex: true })
+  return <div className="text-center py-24"><h2 className="text-7xl font-bold text-red">৪০৪</h2><p className="text-xl my-3">দুঃখিত, এই পাতাটি খুঁজে পাওয়া যায়নি।</p><Link to="/" className="btn inline-flex items-center gap-1.5"><Fi n="home" />প্রচ্ছদে ফিরুন</Link></div>
+}
