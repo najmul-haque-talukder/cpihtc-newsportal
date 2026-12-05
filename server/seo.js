@@ -40,6 +40,10 @@ const STATIC_PAGES = {
     title: 'আমাদের সম্পর্কে',
     desc: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাবের ক্যাম্পাস সংবাদ ও প্রযুক্তি প্ল্যাটফর্ম সম্পর্কে বিস্তারিত।',
   },
+  '/verify': {
+    title: 'সনদ যাচাই',
+    desc: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাবের ডিজিটাল সনদপত্র ও সার্টিফিকেট অনলাইনে যাচাই করুন।',
+  },
 }
 
 let cachedHtml = { mtime: 0, html: '' }
@@ -51,6 +55,7 @@ function readTemplateHtml(rootDir) {
     path.join(rootDir, 'index.html'),
   ]
   const file = candidates.find(f => fs.existsSync(f))
+  if (!file) throw new Error('HTML template not found')
   const stat = fs.statSync(file)
   if (!cachedHtml.html || cachedHtml.mtime !== stat.mtimeMs) {
     cachedHtml = { mtime: stat.mtimeMs, html: fs.readFileSync(file, 'utf8') }
@@ -62,6 +67,10 @@ function getBaseUrl(req) {
   const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim()
   const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'cpihtc-newsportal.vercel.app').split(',')[0].trim()
   return `${proto}://${host}`
+}
+
+function safeDecode(s = '') {
+  try { return decodeURIComponent(s) } catch { return s }
 }
 
 function escHtml(s = '') {
@@ -156,6 +165,20 @@ async function resolvePageMeta(pathname, base) {
     }
   }
 
+  if (pathname.startsWith('/verify/')) {
+    return {
+      status: 200,
+      title: `সনদ যাচাই — ${siteName}`,
+      desc: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাবের ডিজিটাল সনদপত্র অনলাইনে যাচাই করুন।',
+      robots: 'noindex, nofollow',
+      canonical: `${base}${pathname}`,
+      type: 'website',
+      image: siteLogo,
+      bodyHtml: `${navLinksHtml()}<main><h1>সনদ যাচাই</h1></main>`,
+      jsonLd: null,
+    }
+  }
+
   if (pathname === '/') {
     const [posts, people, memories, committee] = await Promise.all([
       Journal.find(PJ).select('title slug excerpt published_at').sort({ published_at: -1 }).limit(12).lean().catch(() => []),
@@ -237,7 +260,7 @@ async function resolvePageMeta(pathname, base) {
   }
 
   if (pathname.startsWith('/news/')) {
-    const slug = decodeURIComponent(pathname.slice('/news/'.length))
+    const slug = safeDecode(pathname.slice('/news/'.length))
     const a = await Journal.findOne({ slug, ...PJ }).populate('category_id', 'name slug').lean().catch(() => null)
     if (!a) return notFoundMeta(siteName, base, pathname)
     const desc = truncateDesc(a.excerpt || a.content || siteDesc)
@@ -272,7 +295,7 @@ async function resolvePageMeta(pathname, base) {
   }
 
   if (pathname.startsWith('/people/')) {
-    const slug = decodeURIComponent(pathname.slice('/people/'.length))
+    const slug = safeDecode(pathname.slice('/people/'.length))
     const p = await Person.findOne({ slug, ...PV }).lean().catch(() => null)
     if (!p) return notFoundMeta(siteName, base, pathname)
     const desc = truncateDesc(p.introduction || p.biography || p.headline || siteDesc)
@@ -300,7 +323,7 @@ async function resolvePageMeta(pathname, base) {
   }
 
   if (pathname.startsWith('/gallery/')) {
-    const slug = decodeURIComponent(pathname.slice('/gallery/'.length))
+    const slug = safeDecode(pathname.slice('/gallery/'.length))
     const m = await Memory.findOne({ slug, ...PV }).lean().catch(() => null)
     if (!m) return notFoundMeta(siteName, base, pathname)
     const lead = m.gallery?.[0]?.image_url
@@ -346,6 +369,10 @@ function notFoundMeta(siteName, base, pathname) {
 }
 
 export function registerSeoRoutes(app, rootDir) {
+  app.get('/google5045eab71e2e7a09.html', (req, res) => {
+    res.set('Content-Type', 'text/html; charset=utf-8').set('Cache-Control', 'public, max-age=3600').send('google-site-verification: google5045eab71e2e7a09.html')
+  })
+
   app.get('/robots.txt', (req, res) => {
     const base = getBaseUrl(req)
     const body = [
@@ -410,7 +437,7 @@ export function registerSeoRoutes(app, rootDir) {
       if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/') || req.path.startsWith('/static/') || req.path.startsWith('/fonts/')) {
         return next()
       }
-      if (/\.[a-z0-9]{1,8}$/i.test(req.path) && !req.path.endsWith('.html')) {
+      if (/\.(?:js|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|otf|map|json|txt|xml|pdf|zip|mp4|webm)$/i.test(req.path)) {
         return next()
       }
       const pathname = (req.path || '/').replace(/\/+$/, '') || '/'

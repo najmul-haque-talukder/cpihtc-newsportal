@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import QRCode from 'qrcode'
 import '@flaticon/flaticon-uicons/css/solid/rounded.css'
-import { api, Fi, toast, useSEO } from './lib'
+import { api, Fi, toast, useSEO, loadDraft, saveDraft, clearDraft } from './lib'
+import { CsvCertRow, parseCsvRows, createZipBlob, triggerBlobDownload, downloadSampleCsv } from './bulkCert'
 import { readSiteCache } from './Ads'
 
 type AssetCategory = 'certificate' | 'testimonial' | 'notice'
@@ -22,6 +25,7 @@ type AssetState = {
   clubShort: string
   clubSlogan: string
   clubAddress: string
+  clubEmail: string
   logoUrl: string
   logo2Url: string
   watermarkUrl: string
@@ -282,48 +286,71 @@ function drawSignature(
     ctx.drawImage(sigImg, dx, y + h * 0.7 - dh, dw, dh)
   }
 
+  const isFullBlack = color === '#000000'
   ctx.save()
-  ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.6 * k
+  ctx.strokeStyle = isFullBlack ? '#000000' : '#64748b'; ctx.lineWidth = (isFullBlack ? 2 : 1.6) * k
   ctx.beginPath(); ctx.moveTo(x, y + h * 0.72); ctx.lineTo(x + w, y + h * 0.72); ctx.stroke()
 
   ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'top'
   if (name.trim()) {
-    ctx.font = FONT(700, 20 * k)
-    ctx.fillText(name, cx, y + h * 0.78)
+    ctx.font = FONT(700, (isFullBlack ? 23 : 20) * k)
+    ctx.fillText(name, cx, y + h * 0.77)
   }
   if (role.trim()) {
-    ctx.fillStyle = '#64748b'; ctx.font = FONT(400, 15 * k)
-    drawWrappedText(ctx, role, cx, y + h * 0.78 + (name.trim() ? 27 * k : 4 * k), w + 40 * k, 20 * k, align)
+    ctx.fillStyle = isFullBlack ? '#000000' : '#64748b'; ctx.font = FONT(isFullBlack ? 500 : 400, (isFullBlack ? 18 : 15) * k)
+    drawWrappedText(ctx, role, cx, y + h * 0.77 + (name.trim() ? (isFullBlack ? 30 : 27) * k : 4 * k), w + 40 * k, (isFullBlack ? 22 : 20) * k, align)
   }
   ctx.restore()
 }
 
-function drawQrMatrix(ctx: CanvasRenderingContext2D, seedText: string, x: number, y: number, size: number, fg: string) {
-  const cells = 21
-  const cell = size / cells
+function getEffectiveCertId(issueId: string, recipientName: string, courseTitle: string, rowIndex?: number): string {
+  const clean = issueId.trim()
+  if (clean) return clean
+  const yr = new Date().getFullYear()
+  if (typeof rowIndex === 'number') return `CPITHC-${yr}-${String(rowIndex + 1).padStart(3, '0')}`
+  const seed = `${recipientName.trim()}|${courseTitle.trim()}`
   let h = 2166136261
-  for (let i = 0; i < seedText.length; i++) { h ^= seedText.charCodeAt(i); h = Math.imul(h, 16777619) }
-  const finder = (fx: number, fy: number) => {
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < 7; c++) {
-        if (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4)) {
-          ctx.fillRect(x + (fx + c) * cell, y + (fy + r) * cell, cell, cell)
+  for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return `CPITHC-${yr}-${String((h >>> 0) % 9000 + 1000)}`
+}
+
+function getCertVerifyUrl(certId: string): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://cpihtc-newsportal.vercel.app'
+  return `${origin}/verify/${encodeURIComponent(certId)}`
+}
+
+function drawQrMatrix(ctx: CanvasRenderingContext2D, payload: string, x: number, y: number, size: number, fg = '#000000', k = 1, label = 'SCAN TO VERIFY') {
+  if (!payload.trim()) return
+  try {
+    const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' })
+    const cells = qr.modules.size
+    const cell = size / cells
+    const pad = 7 * k
+    const labelH = label ? 20 * k : 0
+    ctx.save()
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(x - pad, y - pad, size + pad * 2, size + pad * 2 + labelH)
+    ctx.strokeStyle = '#cbd5e1'
+    ctx.lineWidth = 1.2 * k
+    ctx.strokeRect(x - pad, y - pad, size + pad * 2, size + pad * 2 + labelH)
+    ctx.fillStyle = fg
+    const drawSize = Math.ceil(cell + 0.35)
+    for (let r = 0; r < cells; r++) {
+      for (let c = 0; c < cells; c++) {
+        if (qr.modules.get(r, c)) {
+          ctx.fillRect(Math.floor(x + c * cell), Math.floor(y + r * cell), drawSize, drawSize)
         }
       }
     }
-  }
-  ctx.save()
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 4, y - 4, size + 8, size + 8)
-  ctx.fillStyle = fg
-  finder(0, 0); finder(cells - 7, 0); finder(0, cells - 7)
-  for (let r = 0; r < cells; r++) {
-    for (let c = 0; c < cells; c++) {
-      if ((r < 8 && c < 8) || (r < 8 && c >= cells - 8) || (r >= cells - 8 && c < 8)) continue
-      h ^= (r * 31 + c * 17); h = Math.imul(h, 16777619)
-      if ((h >>> 0) % 10 < 5) ctx.fillRect(x + c * cell, y + r * cell, cell, cell)
+    if (label) {
+      ctx.fillStyle = '#000000'
+      ctx.font = FONT(700, 12.5 * k)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'top'
+      ctx.fillText(label, x + size / 2, y + size + 3 * k)
     }
-  }
-  ctx.restore()
+    ctx.restore()
+  } catch { }
 }
 
 function drawScallopSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, label: string, color: string, ribbon: boolean, k: number) {
@@ -392,7 +419,9 @@ function drawTopClubBranding(
   st: AssetState,
   logoImg: HTMLImageElement | null,
   x: number, y: number, logoBox: number, k: number,
-  showDotsFallback = false
+  showDotsFallback = false,
+  showAddress = false,
+  fullBlack = false
 ) {
   let lx = x
   if (logoImg && logoImg.naturalWidth > 0) {
@@ -412,10 +441,15 @@ function drawTopClubBranding(
 
   ctx.save()
   ctx.textAlign = 'left'; ctx.textBaseline = 'top'
-  ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 29 * k)
-  ctx.fillText(st.clubName, lx, y + logoBox * 0.18)
-  ctx.fillStyle = '#52525b'; ctx.font = FONT(400, 18 * k)
-  ctx.fillText(st.clubSlogan, lx, y + logoBox * 0.58)
+  const metaLine = [showAddress ? st.clubAddress.trim() : '', st.clubEmail.trim()].filter(Boolean).join('  •  ')
+  ctx.fillStyle = fullBlack ? '#000000' : st.themeColor; ctx.font = FONT(700, (fullBlack ? 30 : 28) * k)
+  ctx.fillText(st.clubName, lx, y + logoBox * 0.08)
+  ctx.fillStyle = fullBlack ? '#000000' : '#52525b'; ctx.font = FONT(fullBlack ? 500 : 400, (fullBlack ? 19 : 17.5) * k)
+  ctx.fillText(st.clubSlogan, lx, y + logoBox * 0.43)
+  if (metaLine) {
+    ctx.fillStyle = fullBlack ? '#000000' : '#475569'; ctx.font = FONT(500, (fullBlack ? 17.5 : 16) * k)
+    ctx.fillText(metaLine, lx, y + logoBox * 0.72)
+  }
   ctx.restore()
 }
 
@@ -464,7 +498,7 @@ function drawOfficialPadHeader(
   ctx.stroke()
 
   ctx.fillStyle = '#18181b'; ctx.font = FONT(400, 20 * k); ctx.fillText(st.clubSlogan, w / 2, topY + 90 * k)
-  ctx.font = FONT(400, 19 * k); ctx.fillText(st.clubAddress, w / 2, topY + 118 * k)
+  ctx.font = FONT(400, 18.5 * k); ctx.fillText([st.clubAddress.trim(), st.clubEmail.trim()].filter(Boolean).join('  |  '), w / 2, topY + 118 * k)
 
   ctx.textAlign = 'left'; ctx.fillStyle = '#18181b'; ctx.font = FONT(700, 19 * k)
   ctx.fillText(`তারিখঃ ${st.dateText}`, padX, topY + 166 * k)
@@ -478,6 +512,39 @@ function drawOfficialPadHeader(
   ctx.restore()
 
   return barY + 28 * k
+}
+
+function drawGeometricDocumentHeader(
+  ctx: CanvasRenderingContext2D,
+  w: number, h: number, k: number,
+  st: AssetState,
+  wmImg: HTMLImageElement | null,
+  logoImg: HTMLImageElement | null,
+  badgeLabel: string
+) {
+  drawGeometricStrip(ctx, w, 0, 72 * k, st)
+  drawCenterWatermark(ctx, wmImg, logoImg, w / 2, h * 0.52, Math.min(w, h), st)
+  drawTopClubBranding(ctx, st, logoImg, 118 * k, 110 * k, 122 * k, k, true, true)
+
+  ctx.save()
+  ctx.fillStyle = st.themeColor
+  ctx.fillRect(118 * k, 248 * k, w - 236 * k, 3 * k)
+  ctx.fillStyle = '#cbd5e1'
+  ctx.fillRect(118 * k, 255 * k, w - 236 * k, 1.5 * k)
+
+  const label = badgeLabel.trim()
+  if (label) {
+    ctx.font = FONT(700, 24 * k)
+    const bw = Math.min(w - 236 * k, Math.max(260 * k, ctx.measureText(label).width + 76 * k))
+    roundRectPath(ctx, w / 2 - bw / 2, 316 * k, bw, 54 * k, 27 * k)
+    ctx.fillStyle = st.themeColor
+    ctx.fill()
+    ctx.fillStyle = '#ffffff'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(label, w / 2, 344 * k)
+  }
+  ctx.restore()
 }
 
 function getCanvasDimensions(st: AssetState, hiRes: boolean): { w: number; h: number } {
@@ -509,6 +576,9 @@ function renderAsset(
 
   // ==================== CERTIFICATES ====================
   if (st.category === 'certificate') {
+    const certId = getEffectiveCertId(st.issueId, st.recipientName, st.courseTitle)
+    const verifyUrl = getCertVerifyUrl(certId)
+
     if (st.certDesign === 'guilloche') {
       const k = w / 1754
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h)
@@ -528,7 +598,7 @@ function renderAsset(
       drawCenterWatermark(ctx, wmImg, logoImg, w / 2, h * 0.58, Math.min(w, h), st)
 
       // Top larger logo + 2-line Club Name & smaller Slogan ABOVE the green banner
-      drawTopClubBranding(ctx, st, logoImg, 140 * k, 24 * k, 118 * k, k)
+      drawTopClubBranding(ctx, st, logoImg, 140 * k, 24 * k, 118 * k, k, false, false, true)
 
       // Banner
       ctx.fillStyle = st.themeColor; ctx.fillRect(0, 162 * k, w, 175 * k)
@@ -540,25 +610,25 @@ function renderAsset(
       drawScallopSeal(ctx, w - 275 * k, 250 * k, 128 * k, st.sealText || 'BEST AWARD', st.themeColor, true, k)
 
       ctx.textBaseline = 'top'
-      ctx.fillStyle = '#3f3f46'; ctx.font = FONT(500, 23 * k)
-      ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', 140 * k, 405 * k)
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 90 * k)
-      ctx.fillText(st.recipientName, 138 * k, 468 * k)
-      ctx.fillStyle = '#18181b'; ctx.font = FONT(700, 34 * k)
-      ctx.fillText(st.courseTitle, 140 * k, 625 * k)
-      ctx.fillStyle = '#3f3f46'; ctx.font = FONT(400, 24 * k)
-      drawWrappedText(ctx, st.description, 140 * k, 694 * k, w - 580 * k, 38 * k, 'left')
+      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 26 * k)
+      ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', 140 * k, 396 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 92 * k)
+      ctx.fillText(st.recipientName, 138 * k, 456 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 38 * k)
+      const gCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 140 * k, 610 * k, w - 580 * k, 46 * k, 'left') + 20 * k : 0
+      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
+      drawWrappedText(ctx, st.description, 140 * k, 610 * k + gCourseH, w - 580 * k, 44 * k, 'left')
 
-      drawSignature(ctx, sig1Img, 140 * k, h - 275 * k, 310 * k, 165 * k, st.signer1Name, st.signer1Role, '#18181b', 'center', k)
-      drawSignature(ctx, sig2Img, 530 * k, h - 275 * k, 310 * k, 165 * k, st.signer2Name, st.signer2Role, '#18181b', 'center', k)
+      drawSignature(ctx, sig1Img, 140 * k, h - 275 * k, 310 * k, 165 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
+      drawSignature(ctx, sig2Img, 530 * k, h - 275 * k, 310 * k, 165 * k, st.signer2Name, st.signer2Role, '#000000', 'center', k)
 
       ctx.save()
       ctx.translate(w - 270 * k, h - 320 * k); ctx.rotate(Math.PI / 2)
-      ctx.fillStyle = '#3f3f46'; ctx.font = FONT(700, 19 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 22 * k)
       ctx.fillText(`DATE: ${st.dateText}`, -220 * k, 0)
-      if (st.issueId.trim()) ctx.fillText(`ID: ${st.issueId}`, -220 * k, 42 * k)
+      ctx.fillText(`ID: ${certId}`, -220 * k, 42 * k)
       ctx.restore()
-      drawQrMatrix(ctx, `${st.clubName}|${st.issueId}|${st.recipientName}`, w - 305 * k, h - 275 * k, 155 * k, st.themeColor)
+      drawQrMatrix(ctx, verifyUrl, w - 305 * k, h - 285 * k, 152 * k, '#000000', k)
       ctx.restore()
       return
     }
@@ -590,31 +660,34 @@ function renderAsset(
       }
 
       ctx.textAlign = 'center'; ctx.textBaseline = 'top'
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 32 * k); ctx.fillText(st.clubName, w / 2, 240 * k)
-      ctx.fillStyle = '#52525b'; ctx.font = FONT(400, 19 * k); ctx.fillText(`${st.clubSlogan}  •  ${st.clubAddress}`, w / 2, 282 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 34 * k); ctx.fillText(st.clubName, w / 2, 240 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 20.5 * k); ctx.fillText([st.clubSlogan.trim(), st.clubAddress.trim(), st.clubEmail.trim()].filter(Boolean).join('  •  '), w / 2, 282 * k)
 
       roundRectPath(ctx, w / 2 - 320 * k, 332 * k, 640 * k, 68 * k, 34 * k)
       ctx.fillStyle = st.themeColor; ctx.fill(); ctx.strokeStyle = st.accentColor; ctx.lineWidth = 3 * k; ctx.stroke()
-      ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'middle'; ctx.font = FONT(700, 34 * k)
+      ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'middle'; ctx.font = FONT(700, 36 * k)
       ctx.fillText(st.docTitle || 'সনদপত্র', w / 2, 367 * k)
 
       ctx.textBaseline = 'top'
-      ctx.fillStyle = '#52525b'; ctx.font = FONT(500, 22 * k); ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', w / 2, 434 * k)
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 80 * k); ctx.fillText(st.recipientName, w / 2, 486 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 26 * k); ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', w / 2, 428 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 84 * k); ctx.fillText(st.recipientName, w / 2, 478 * k)
 
       ctx.strokeStyle = st.accentColor; ctx.lineWidth = 3 * k
       ctx.beginPath(); ctx.moveTo(w / 2 - 320 * k, 588 * k); ctx.lineTo(w / 2 + 320 * k, 588 * k); ctx.stroke()
 
-      ctx.fillStyle = '#18181b'; ctx.font = FONT(700, 30 * k); ctx.fillText(st.courseTitle, w / 2, 614 * k)
-      ctx.fillStyle = '#3f3f46'; ctx.font = FONT(400, 24 * k)
-      drawWrappedText(ctx, st.description, w / 2, 672 * k, w - 420 * k, 38 * k, 'center')
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 36 * k)
+      const cCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, w / 2, 610 * k, w - 420 * k, 44 * k, 'center') + 18 * k : 0
+      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
+      drawWrappedText(ctx, st.description, w / 2, 610 * k + cCourseH, w - 420 * k, 44 * k, 'center')
 
-      drawSignature(ctx, sig1Img, 210 * k, h - 295 * k, 310 * k, 155 * k, st.signer1Name, st.signer1Role, '#18181b', 'center', k)
+      drawSignature(ctx, sig1Img, 210 * k, h - 295 * k, 310 * k, 155 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
       drawScallopSeal(ctx, w / 2, h - 220 * k, 102 * k, st.sealText || 'BEST AWARD', st.themeColor, false, k)
-      drawSignature(ctx, sig2Img, w - 520 * k, h - 295 * k, 310 * k, 155 * k, st.signer2Name, st.signer2Role, '#18181b', 'center', k)
+      drawSignature(ctx, sig2Img, w - 520 * k, h - 295 * k, 310 * k, 155 * k, st.signer2Name, st.signer2Role, '#000000', 'center', k)
 
-      ctx.fillStyle = '#64748b'; ctx.font = FONT(500, 17 * k); ctx.textAlign = 'center'
-      ctx.fillText(st.issueId.trim() ? `তারিখ: ${st.dateText}   |   সনদ নং: ${st.issueId}` : `তারিখ: ${st.dateText}`, w / 2, h - 108 * k)
+      drawQrMatrix(ctx, verifyUrl, w - 268 * k, 124 * k, 134 * k, '#000000', k)
+
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 20 * k); ctx.textAlign = 'center'
+      ctx.fillText(`তারিখ: ${st.dateText}   |   সনদ নং: ${certId}`, w / 2, h - 108 * k)
       ctx.restore()
       return
     }
@@ -624,28 +697,30 @@ function renderAsset(
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h)
       drawCenterWatermark(ctx, wmImg, logoImg, w / 2, h * 0.46, Math.min(w, h), st)
 
-      drawTopClubBranding(ctx, st, logoImg, 130 * k, 72 * k, 118 * k, k, true)
+      drawTopClubBranding(ctx, st, logoImg, 130 * k, 72 * k, 118 * k, k, true, false, true)
 
       ctx.save()
       ctx.textAlign = 'left'; ctx.textBaseline = 'top'
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 92 * k); ctx.fillText(st.docTitle || 'সনদপত্র', 130 * k, 232 * k)
-      ctx.fillStyle = '#0f172a'; ctx.font = FONT(700, 24 * k); ctx.fillText(st.docSubtitle || 'OF ACHIEVEMENT', 134 * k, 346 * k)
-      ctx.fillStyle = '#64748b'; ctx.font = FONT(500, 21 * k); ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', 134 * k, 392 * k)
+      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 92 * k); ctx.fillText(st.docTitle || 'সনদপত্র', 130 * k, 224 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 28 * k); ctx.fillText(st.docSubtitle || 'OF ACHIEVEMENT', 134 * k, 340 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 25 * k); ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', 134 * k, 388 * k)
 
       drawScallopSeal(ctx, w - 290 * k, 290 * k, 126 * k, st.sealText || 'BEST AWARD', st.themeColor, true, k)
 
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 76 * k); ctx.fillText(st.recipientName, 130 * k, 490 * k)
-      ctx.fillStyle = '#0f172a'; ctx.font = FONT(700, 30 * k); ctx.fillText(st.courseTitle, 132 * k, 610 * k)
-      ctx.fillStyle = '#475569'; ctx.font = FONT(400, 23 * k)
-      drawWrappedText(ctx, st.description, 132 * k, 668 * k, w - 340 * k, 38 * k, 'left')
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 82 * k); ctx.fillText(st.recipientName, 130 * k, 476 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 36 * k)
+      const geoCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 132 * k, 596 * k, w - 340 * k, 46 * k, 'left') + 20 * k : 0
+      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
+      drawWrappedText(ctx, st.description, 132 * k, 596 * k + geoCourseH, w - 340 * k, 44 * k, 'left')
 
-      const footY = h - 290 * k
-      ctx.fillStyle = '#0f172a'; ctx.font = FONT(700, 21 * k); ctx.fillText(st.dateText, 132 * k, footY + 78 * k)
-      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.6 * k
-      ctx.beginPath(); ctx.moveTo(132 * k, footY + 112 * k); ctx.lineTo(360 * k, footY + 112 * k); ctx.stroke()
-      ctx.fillStyle = '#64748b'; ctx.font = FONT(500, 16 * k); ctx.fillText('DATE', 132 * k, footY + 122 * k)
+      const footY = h - 295 * k
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 24 * k); ctx.fillText(st.dateText, 132 * k, footY + 70 * k)
+      ctx.strokeStyle = '#000000'; ctx.lineWidth = 2 * k
+      ctx.beginPath(); ctx.moveTo(132 * k, footY + 106 * k); ctx.lineTo(380 * k, footY + 106 * k); ctx.stroke()
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 19 * k); ctx.fillText(`DATE   |   ID: ${certId}`, 132 * k, footY + 118 * k)
 
-      drawSignature(ctx, sig1Img, w - 450 * k, footY, 290 * k, 145 * k, st.signer1Name, st.signer1Role, '#0f172a', 'center', k)
+      drawQrMatrix(ctx, verifyUrl, w / 2 - 66 * k, footY - 4 * k, 132 * k, '#000000', k)
+      drawSignature(ctx, sig1Img, w - 450 * k, footY, 290 * k, 145 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
       ctx.restore()
       drawGeometricBottomStrip(ctx, w, h, 112 * k, st)
       return
@@ -659,28 +734,30 @@ function renderAsset(
       drawGeometricSideStrip(ctx, h, patW, st)
       drawCenterWatermark(ctx, wmImg, logoImg, patW + (w - patW) / 2, h / 2, Math.min(w - patW, h), st)
 
-      drawTopClubBranding(ctx, st, logoImg, sx, 72 * k, 118 * k, k, true)
+      drawTopClubBranding(ctx, st, logoImg, sx, 72 * k, 118 * k, k, true, false, true)
 
       ctx.save()
       ctx.textAlign = 'left'; ctx.textBaseline = 'top'
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 94 * k); ctx.fillText(st.docTitle || 'সনদপত্র', sx, 234 * k)
-      ctx.fillStyle = '#0f172a'; ctx.font = FONT(700, 24 * k); ctx.fillText(st.docSubtitle || 'OF ACHIEVEMENT', sx + 4 * k, 350 * k)
-      ctx.fillStyle = '#64748b'; ctx.font = FONT(500, 21 * k); ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', sx + 4 * k, 396 * k)
+      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 94 * k); ctx.fillText(st.docTitle || 'সনদপত্র', sx, 226 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 28 * k); ctx.fillText(st.docSubtitle || 'OF ACHIEVEMENT', sx + 4 * k, 344 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 25 * k); ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', sx + 4 * k, 392 * k)
 
       drawScallopSeal(ctx, w - 250 * k, 295 * k, 126 * k, st.sealText || 'BEST AWARD', st.themeColor, true, k)
 
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 76 * k); ctx.fillText(st.recipientName, sx, 496 * k)
-      ctx.fillStyle = '#0f172a'; ctx.font = FONT(700, 30 * k); ctx.fillText(st.courseTitle, sx + 2 * k, 616 * k)
-      ctx.fillStyle = '#475569'; ctx.font = FONT(400, 23 * k)
-      drawWrappedText(ctx, st.description, sx + 2 * k, 676 * k, w - sx - 160 * k, 38 * k, 'left')
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 82 * k); ctx.fillText(st.recipientName, sx, 480 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 36 * k)
+      const sideCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, sx + 2 * k, 602 * k, w - sx - 160 * k, 46 * k, 'left') + 20 * k : 0
+      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
+      drawWrappedText(ctx, st.description, sx + 2 * k, 602 * k + sideCourseH, w - sx - 160 * k, 44 * k, 'left')
 
-      ctx.fillStyle = '#0f172a'; ctx.font = FONT(700, 22 * k); ctx.fillText(st.dateText, sx + 2 * k, h - 205 * k)
-      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.6 * k
-      ctx.beginPath(); ctx.moveTo(sx + 2 * k, h - 168 * k); ctx.lineTo(sx + 240 * k, h - 168 * k); ctx.stroke()
-      ctx.fillStyle = '#64748b'; ctx.font = FONT(500, 16 * k); ctx.fillText('DATE', sx + 2 * k, h - 156 * k)
-      if (st.issueId.trim()) ctx.fillText(`ID: ${st.issueId}`, sx + 2 * k, h - 130 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 24 * k); ctx.fillText(st.dateText, sx + 2 * k, h - 210 * k)
+      ctx.strokeStyle = '#000000'; ctx.lineWidth = 2 * k
+      ctx.beginPath(); ctx.moveTo(sx + 2 * k, h - 172 * k); ctx.lineTo(sx + 260 * k, h - 172 * k); ctx.stroke()
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 19 * k); ctx.fillText('DATE', sx + 2 * k, h - 160 * k)
+      ctx.fillText(`ID: ${certId}`, sx + 2 * k, h - 132 * k)
 
-      drawSignature(ctx, sig1Img, w - 450 * k, h - 290 * k, 290 * k, 150 * k, st.signer1Name, st.signer1Role, '#0f172a', 'center', k)
+      drawQrMatrix(ctx, verifyUrl, 845 * k, h - 280 * k, 136 * k, '#000000', k)
+      drawSignature(ctx, sig1Img, w - 450 * k, h - 290 * k, 290 * k, 150 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
       ctx.restore()
       return
     }
@@ -708,26 +785,27 @@ function renderAsset(
     ctx.strokeStyle = '#bbf7d0'; ctx.lineWidth = 4 * k; ctx.stroke()
 
     drawCenterWatermark(ctx, wmImg, logoImg, w / 2, h / 2, Math.min(w, h), st)
-    drawTopClubBranding(ctx, st, logoImg, 136 * k, 114 * k, 124 * k, k)
+    drawTopClubBranding(ctx, st, logoImg, 136 * k, 114 * k, 124 * k, k, false, false, true)
     drawScallopSeal(ctx, w - 265 * k, 245 * k, 118 * k, st.sealText || 'BEST AWARD', st.themeColor, true, k)
 
     ctx.save()
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'
-    ctx.fillStyle = '#0f172a'; ctx.font = FONT(700, 74 * k); ctx.fillText(st.docTitle || 'সনদপত্র', 136 * k, 272 * k)
-    ctx.fillStyle = st.themeColor; ctx.fillRect(136 * k, 368 * k, 180 * k, 6 * k)
-    ctx.fillStyle = '#64748b'; ctx.font = FONT(500, 22 * k); ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', 136 * k, 400 * k)
+    ctx.fillStyle = '#000000'; ctx.font = FONT(700, 74 * k); ctx.fillText(st.docTitle || 'সনদপত্র', 136 * k, 268 * k)
+    ctx.fillStyle = st.themeColor; ctx.fillRect(136 * k, 364 * k, 180 * k, 6 * k)
+    ctx.fillStyle = '#000000'; ctx.font = FONT(500, 26 * k); ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', 136 * k, 392 * k)
 
-    ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 86 * k); ctx.fillText(st.recipientName, 136 * k, 452 * k)
-    ctx.fillStyle = '#18181b'; ctx.font = FONT(700, 32 * k); ctx.fillText(st.courseTitle, 136 * k, 594 * k)
-    ctx.fillStyle = '#334155'; ctx.font = FONT(400, 23 * k)
-    drawWrappedText(ctx, st.description, 136 * k, 654 * k, w - 500 * k, 38 * k, 'left')
+    ctx.fillStyle = '#000000'; ctx.font = FONT(700, 88 * k); ctx.fillText(st.recipientName, 136 * k, 446 * k)
+    ctx.fillStyle = '#000000'; ctx.font = FONT(700, 36 * k)
+    const tcCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 136 * k, 586 * k, w - 500 * k, 46 * k, 'left') + 20 * k : 0
+    ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
+    drawWrappedText(ctx, st.description, 136 * k, 586 * k + tcCourseH, w - 500 * k, 44 * k, 'left')
 
-    drawSignature(ctx, sig1Img, 136 * k, h - 305 * k, 290 * k, 155 * k, st.signer1Name, st.signer1Role, '#18181b', 'center', k)
-    drawSignature(ctx, sig2Img, 486 * k, h - 305 * k, 290 * k, 155 * k, st.signer2Name, st.signer2Role, '#18181b', 'center', k)
+    drawSignature(ctx, sig1Img, 136 * k, h - 305 * k, 290 * k, 155 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
+    drawSignature(ctx, sig2Img, 486 * k, h - 305 * k, 290 * k, 155 * k, st.signer2Name, st.signer2Role, '#000000', 'center', k)
 
-    drawQrMatrix(ctx, `${st.clubName}|${st.issueId}|${st.recipientName}`, w - 315 * k, h - 320 * k, 155 * k, st.themeColor)
-    ctx.fillStyle = '#475569'; ctx.textAlign = 'right'; ctx.font = FONT(500, 17 * k)
-    ctx.fillText(st.issueId.trim() ? `তারিখ: ${st.dateText}  •  ID: ${st.issueId}` : `তারিখ: ${st.dateText}`, w - 136 * k, h - 145 * k)
+    drawQrMatrix(ctx, verifyUrl, w - 315 * k, h - 328 * k, 152 * k, '#000000', k)
+    ctx.fillStyle = '#000000'; ctx.textAlign = 'right'; ctx.font = FONT(700, 20 * k)
+    ctx.fillText(`তারিখ: ${st.dateText}  •  ID: ${certId}`, w - 136 * k, h - 140 * k)
     ctx.restore()
     return
   }
@@ -744,18 +822,22 @@ function renderAsset(
       ctx.restore()
 
       ctx.save()
-      roundRectPath(ctx, 76 * k, 46 * k, 510 * k, 84 * k, 14 * k)
+      roundRectPath(ctx, 76 * k, 40 * k, 520 * k, 96 * k, 14 * k)
       ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.fill()
       let tx = 94 * k
       if (logoImg && logoImg.naturalWidth > 0) {
-        const sc = Math.min(64 * k / logoImg.naturalWidth, 64 * k / logoImg.naturalHeight)
+        const sc = Math.min(68 * k / logoImg.naturalWidth, 68 * k / logoImg.naturalHeight)
         ctx.drawImage(logoImg, tx, 88 * k - (logoImg.naturalHeight * sc) / 2, logoImg.naturalWidth * sc, logoImg.naturalHeight * sc)
         tx += logoImg.naturalWidth * sc + 14 * k
       }
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 19 * k); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'
-      ctx.fillText(st.clubName, tx, 78 * k)
+      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 18.5 * k); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'
+      ctx.fillText(st.clubName, tx, 64 * k)
       ctx.fillStyle = '#64748b'; ctx.font = FONT(400, 13 * k)
-      ctx.fillText(st.clubSlogan, tx, 102 * k)
+      ctx.fillText(st.clubSlogan, tx, 90 * k)
+      if (st.clubEmail.trim()) {
+        ctx.fillStyle = st.themeColor; ctx.font = FONT(500, 13 * k)
+        ctx.fillText(st.clubEmail.trim(), tx, 114 * k)
+      }
       ctx.restore()
 
       const cx = 76 * k, cy = 160 * k, cw = 590 * k, ch = 740 * k
@@ -810,21 +892,20 @@ function renderAsset(
     if (st.testiDesign === 'geometric') {
       const k = w / 1240
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h)
-      drawGeometricStrip(ctx, w, 0, 72 * k, st)
-      drawCenterWatermark(ctx, wmImg, logoImg, w / 2, h * 0.52, Math.min(w, h), st)
-      drawTopClubBranding(ctx, st, logoImg, 118 * k, 110 * k, 122 * k, k, true)
+      drawGeometricDocumentHeader(ctx, w, h, k, st, wmImg, logoImg, st.docTitle || 'প্রত্যয়নপত্র / TESTIMONIAL')
 
       ctx.save()
       ctx.textAlign = 'left'; ctx.textBaseline = 'top'
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 44 * k)
-      ctx.fillText((st.docTitle || 'TESTIMONIAL').toUpperCase(), 118 * k, 286 * k)
-      ctx.fillStyle = st.themeColor; ctx.fillRect(118 * k, 350 * k, 120 * k, 5 * k)
-
-      ctx.fillStyle = '#0f172a'; ctx.font = FONT(700, 38 * k); ctx.fillText(st.recipientName, 118 * k, 390 * k)
-      ctx.fillStyle = '#475569'; ctx.font = FONT(500, 22 * k); ctx.fillText(st.courseTitle, 118 * k, 442 * k)
+      if (st.issueId.trim()) {
+        ctx.fillStyle = '#64748b'; ctx.font = FONT(500, 18 * k)
+        ctx.fillText(`স্মারক নং: ${st.issueId}`, 118 * k, 422 * k)
+      }
+      const startY = st.issueId.trim() ? 482 * k : 442 * k
+      ctx.fillStyle = '#0f172a'; ctx.font = FONT(700, 38 * k); ctx.fillText(st.recipientName, 118 * k, startY)
+      ctx.fillStyle = '#475569'; ctx.font = FONT(500, 22 * k); ctx.fillText(st.courseTitle, 118 * k, startY + 54 * k)
 
       ctx.fillStyle = '#1e293b'; ctx.font = FONT(400, 26 * k)
-      drawWrappedText(ctx, st.description, 118 * k, 512 * k, w - 236 * k, 46 * k, 'left')
+      drawWrappedText(ctx, st.description, 118 * k, startY + 120 * k, w - 236 * k, 46 * k, 'left')
 
       const footY = h - 245 * k
       ctx.fillStyle = '#334155'; ctx.font = FONT(700, 21 * k); ctx.fillText(st.dateText, 118 * k, footY + 75 * k)
@@ -903,12 +984,12 @@ function renderAsset(
     ctx.save()
     const heading = st.docTitle || 'নোটিশ'
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'
-    ctx.fillStyle = '#111827'; ctx.font = FONT(700, 36 * k); ctx.fillText(heading, w / 2, bodyStart + 36 * k)
+    ctx.fillStyle = '#111827'; ctx.font = FONT(700, 36 * k); ctx.fillText(heading, w / 2, bodyStart + 48 * k)
     const hw = ctx.measureText(heading).width
     ctx.strokeStyle = '#111827'; ctx.lineWidth = 2.6 * k
-    ctx.beginPath(); ctx.moveTo(w / 2 - hw / 2 - 4 * k, bodyStart + 82 * k); ctx.lineTo(w / 2 + hw / 2 + 4 * k, bodyStart + 82 * k); ctx.stroke()
+    ctx.beginPath(); ctx.moveTo(w / 2 - hw / 2 - 4 * k, bodyStart + 94 * k); ctx.lineTo(w / 2 + hw / 2 + 4 * k, bodyStart + 94 * k); ctx.stroke()
 
-    let textTop = bodyStart + 125 * k
+    let textTop = bodyStart + 146 * k
     if (st.courseTitle.trim()) {
       ctx.textAlign = 'left'; ctx.fillStyle = '#111827'; ctx.font = FONT(700, 25 * k)
       textTop += drawWrappedText(ctx, `বিষয়ঃ ${st.courseTitle}`, 96 * k, textTop, w - 192 * k, 38 * k, 'left') + 22 * k
@@ -926,23 +1007,23 @@ function renderAsset(
   }
 
   if (st.noticeDesign === 'geometric') {
-    drawGeometricStrip(ctx, w, 0, 72 * k, st)
-    drawCenterWatermark(ctx, wmImg, logoImg, w / 2, h * 0.52, Math.min(w, h), st)
-    drawTopClubBranding(ctx, st, logoImg, 118 * k, 110 * k, 122 * k, k, true)
+    const noticeBadge = !st.docTitle.trim() || st.docTitle.trim() === 'নোটিশ' ? 'জরুরি বিজ্ঞপ্তি' : st.docTitle.trim()
+    drawGeometricDocumentHeader(ctx, w, h, k, st, wmImg, logoImg, noticeBadge)
 
     ctx.save()
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'
     if (st.issueId.trim()) {
       ctx.fillStyle = '#64748b'; ctx.font = FONT(500, 18 * k)
-      ctx.fillText(`স্মারক নং: ${st.issueId}`, 118 * k, 256 * k)
+      ctx.fillText(`স্মারক নং: ${st.issueId}`, 118 * k, 422 * k)
     }
+    let bodyY = st.issueId.trim() ? 482 * k : 442 * k
     if (st.courseTitle.trim()) {
       ctx.fillStyle = '#111827'; ctx.font = FONT(700, 34 * k)
-      drawWrappedText(ctx, st.courseTitle, 118 * k, 310 * k, w - 236 * k, 46 * k, 'left')
+      bodyY += drawWrappedText(ctx, st.courseTitle, 118 * k, bodyY, w - 236 * k, 46 * k, 'left') + 28 * k
     }
 
     ctx.fillStyle = '#334155'; ctx.font = FONT(400, 25 * k)
-    drawWrappedText(ctx, st.description, 118 * k, 398 * k, w - 236 * k, 44 * k, 'left')
+    drawWrappedText(ctx, st.description, 118 * k, bodyY, w - 236 * k, 44 * k, 'left')
 
     const footY = h - 245 * k
     ctx.fillStyle = '#334155'; ctx.font = FONT(700, 21 * k); ctx.fillText(st.dateText, 118 * k, footY + 75 * k)
@@ -985,7 +1066,7 @@ function renderAsset(
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'
     ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 32 * k); ctx.fillText(st.clubName, tx, ly + 16 * k)
     ctx.fillStyle = '#475569'; ctx.font = FONT(400, 19 * k); ctx.fillText(st.clubSlogan, tx, ly + 64 * k)
-    ctx.fillStyle = '#64748b'; ctx.font = FONT(400, 17 * k); ctx.fillText(st.clubAddress, tx, ly + 94 * k)
+    ctx.fillStyle = '#64748b'; ctx.font = FONT(400, 17 * k); ctx.fillText([st.clubAddress.trim(), st.clubEmail.trim()].filter(Boolean).join('  •  '), tx, ly + 94 * k)
 
     // Sleek Urgent Badge with Flaticon Megaphone on top-right
     const badgeW = 278 * k, badgeH = 62 * k, bx = w - 84 * k - badgeW, by = 96 * k
@@ -1000,9 +1081,9 @@ function renderAsset(
     ctx.fillStyle = '#e2e8f0'; ctx.fillRect(84 * k, 262 * k, w - 168 * k, 1.5 * k)
 
     ctx.textBaseline = 'top'; ctx.fillStyle = '#334155'; ctx.font = FONT(700, 20 * k)
-    ctx.textAlign = 'left'; ctx.fillText(`তারিখঃ  ${st.dateText}`, 84 * k, 286 * k)
+    ctx.textAlign = 'left'; ctx.fillText(`তারিখঃ  ${st.dateText}`, 84 * k, 302 * k)
     if (st.issueId.trim()) {
-      ctx.textAlign = 'right'; ctx.fillText(`স্মারক নংঃ  ${st.issueId}`, w - 84 * k, 286 * k)
+      ctx.textAlign = 'right'; ctx.fillText(`স্মারক নংঃ  ${st.issueId}`, w - 84 * k, 302 * k)
     }
     ctx.restore()
 
@@ -1011,15 +1092,15 @@ function renderAsset(
 
     // Open Editorial Writing Area with clean Subject Callout Bar
     ctx.save()
-    let bodyY = 360 * k
+    let bodyY = 380 * k
     if (st.courseTitle.trim()) {
-      roundRectPath(ctx, 84 * k, 352 * k, w - 168 * k, 88 * k, 10 * k)
+      roundRectPath(ctx, 84 * k, 372 * k, w - 168 * k, 88 * k, 10 * k)
       ctx.fillStyle = st.themeColor + '0d'; ctx.fill()
-      ctx.fillStyle = st.themeColor; ctx.fillRect(84 * k, 352 * k, 8 * k, 88 * k)
+      ctx.fillStyle = st.themeColor; ctx.fillRect(84 * k, 372 * k, 8 * k, 88 * k)
       ctx.textAlign = 'left'; ctx.textBaseline = 'top'
       ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 26 * k)
-      bodyY = 352 * k + drawWrappedText(ctx, `বিষয়ঃ  ${st.courseTitle}`, 114 * k, 376 * k, w - 228 * k, 36 * k, 'left') + 64 * k
-      bodyY = Math.max(bodyY, 480 * k)
+      bodyY = 372 * k + drawWrappedText(ctx, `বিষয়ঃ  ${st.courseTitle}`, 114 * k, 396 * k, w - 228 * k, 36 * k, 'left') + 64 * k
+      bodyY = Math.max(bodyY, 500 * k)
     }
 
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'
@@ -1050,27 +1131,28 @@ function renderAsset(
   const headTop = logoImg ? 192 * k : 72 * k
   ctx.textAlign = 'center'; ctx.textBaseline = 'top'
   ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 36 * k); ctx.fillText(st.clubName, w / 2, headTop)
-  ctx.fillStyle = '#64748b'; ctx.font = FONT(400, 20 * k); ctx.fillText(`${st.clubSlogan}  •  ${st.clubAddress}`, w / 2, headTop + 48 * k)
+  ctx.fillStyle = '#64748b'; ctx.font = FONT(400, 19 * k); ctx.fillText([st.clubSlogan.trim(), st.clubAddress.trim(), st.clubEmail.trim()].filter(Boolean).join('  •  '), w / 2, headTop + 48 * k)
 
   const ruleY = headTop + 92 * k
   ctx.fillStyle = '#18181b'; ctx.fillRect(100 * k, ruleY, w - 200 * k, 4 * k)
   ctx.fillStyle = st.themeColor; ctx.fillRect(100 * k, ruleY + 8 * k, w - 200 * k, 2 * k)
 
-  roundRectPath(ctx, w / 2 - 170 * k, ruleY + 34 * k, 340 * k, 54 * k, 27 * k)
+  roundRectPath(ctx, w / 2 - 170 * k, ruleY + 56 * k, 340 * k, 54 * k, 27 * k)
   ctx.fillStyle = st.themeColor; ctx.fill()
   ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'middle'; ctx.font = FONT(700, 26 * k)
-  ctx.fillText(st.docTitle || 'অফিসিয়াল নোটিশ', w / 2, ruleY + 62 * k)
+  ctx.fillText(st.docTitle || 'অফিসিয়াল নোটিশ', w / 2, ruleY + 84 * k)
 
   ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = '#334155'; ctx.font = FONT(700, 20 * k)
-  if (st.issueId.trim()) ctx.fillText(`স্মারক নং: ${st.issueId}`, 100 * k, ruleY + 122 * k)
-  ctx.textAlign = 'right'; ctx.fillText(`তারিখ: ${st.dateText}`, w - 100 * k, ruleY + 122 * k)
+  if (st.issueId.trim()) ctx.fillText(`স্মারক নং: ${st.issueId}`, 100 * k, ruleY + 158 * k)
+  ctx.textAlign = 'right'; ctx.fillText(`তারিখ: ${st.dateText}`, w - 100 * k, ruleY + 158 * k)
 
+  let offY = ruleY + 218 * k
   if (st.courseTitle.trim()) {
     ctx.textAlign = 'left'; ctx.fillStyle = '#111827'; ctx.font = FONT(700, 27 * k)
-    ctx.fillText(`বিষয়: ${st.courseTitle}`, 100 * k, ruleY + 185 * k)
+    offY += drawWrappedText(ctx, `বিষয়: ${st.courseTitle}`, 100 * k, offY, w - 200 * k, 38 * k, 'left') + 26 * k
   }
   ctx.textAlign = 'left'; ctx.fillStyle = '#27272a'; ctx.font = FONT(400, 25 * k)
-  drawWrappedText(ctx, st.description, 100 * k, ruleY + 250 * k, w - 200 * k, 44 * k, 'left')
+  drawWrappedText(ctx, st.description, 100 * k, offY, w - 200 * k, 44 * k, 'left')
 
   drawSignature(ctx, sig2Img, 110 * k, h - 300 * k, 290 * k, 155 * k, st.signer2Name, st.signer2Role, '#18181b', 'center', k)
   drawSignature(ctx, sig1Img, w - 400 * k, h - 300 * k, 290 * k, 155 * k, st.signer1Name, st.signer1Role, '#18181b', 'center', k)
@@ -1083,12 +1165,27 @@ const DEFAULT_TITLES: Record<AssetCategory, { docTitle: string; docSubtitle: str
   notice: { docTitle: 'নোটিশ', docSubtitle: '', introLabel: '', sealText: 'OFFICIAL' },
 }
 
+const ASSETS_DRAFT_KEY = 'cpithc_assets_draft_v1'
+
 export function Assets() {
   useSEO({ title: 'অফিশিয়াল ডকুমেন্ট ও সনদ তৈরি', noindex: true })
+  const [authState, setAuthState] = useState<'load' | 'login' | 'ok' | 'no'>('load')
+  const [loginErr, setLoginErr] = useState('')
+  const [loginBusy, setLoginBusy] = useState(false)
+  const [showPw, setShowPw] = useState(false)
+
+  useEffect(() => {
+    (async () => {
+      const me = localStorage.getItem('tk') ? await api('/auth/me').catch(() => null) : null
+      if (!me) { setAuthState('login'); return }
+      setAuthState(me.role === 'admin' ? 'ok' : 'no')
+    })()
+  }, [])
+
   const cachedSite = readSiteCache()
   const todayBn = new Date().toLocaleDateString('bn-BD', { year: 'numeric', month: 'long', day: 'numeric' })
 
-  const [st, setSt] = useState<AssetState>({
+  const createDefaultState = (logo = cachedSite?.logo || cachedSite?.favicon || '/default-logo.webp'): AssetState => ({
     category: 'notice',
     certDesign: 'geometric',
     testiDesign: 'geometric',
@@ -1101,7 +1198,8 @@ export function Assets() {
     clubShort: 'হাই টেক ক্লাব',
     clubSlogan: 'প্রযুক্তি, দক্ষতা, উদ্ভাবন ও সৃজনশীলতায় আগামীর দিশা',
     clubAddress: 'কোটবাড়ি, কুমিল্লা ৩৫০৩',
-    logoUrl: cachedSite?.logo || '',
+    clubEmail: 'cpihtc@gmail.com',
+    logoUrl: logo,
     logo2Url: '',
     watermarkUrl: '',
     showWatermark: true,
@@ -1127,6 +1225,8 @@ export function Assets() {
     bottomHandles: '',
   })
 
+  const [st, setSt] = useState<AssetState>(() => loadDraft(ASSETS_DRAFT_KEY, createDefaultState()))
+
   const previewRef = useRef<HTMLCanvasElement>(null)
   const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null)
   const [logo2Img, setLogo2Img] = useState<HTMLImageElement | null>(null)
@@ -1136,12 +1236,52 @@ export function Assets() {
   const [sig2Img, setSig2Img] = useState<HTMLImageElement | null>(null)
   const [fontsReady, setFontsReady] = useState(false)
   const [busy, setBusy] = useState<'png' | 'jpg' | 'pdf' | null>(null)
+  const [csvRows, setCsvRows] = useState<CsvCertRow[]>([])
+  const [csvIdx, setCsvIdx] = useState(0)
+  const [csvName, setCsvName] = useState('')
+  const [bulkBusy, setBulkBusy] = useState<'png' | 'jpg' | 'pdf-zip' | 'pdf-all' | null>(null)
+  const [bulkProg, setBulkProg] = useState<{ done: number; total: number } | null>(null)
 
   const set = <K extends keyof AssetState>(k: K, v: AssetState[K]) => setSt(prev => ({ ...prev, [k]: v }))
+
+  const mergeCsvRow = (row?: CsvCertRow, idx?: number): AssetState => {
+    if (!row) return st
+    const nextIssue = row.issueId?.trim() || (st.issueId.trim() && typeof idx === 'number' ? `${st.issueId.trim()}-${idx + 1}` : getEffectiveCertId('', row.recipientName, row.courseTitle ?? st.courseTitle, idx))
+    return {
+      ...st,
+      recipientName: row.recipientName || st.recipientName,
+      courseTitle: row.courseTitle ?? st.courseTitle,
+      description: row.description ?? st.description,
+      issueId: nextIssue,
+      dateText: row.dateText ?? st.dateText,
+      sealText: row.sealText ?? st.sealText,
+    }
+  }
+
+  const activeRenderState = st.category === 'certificate' && csvRows[csvIdx] ? mergeCsvRow(csvRows[csvIdx], csvIdx) : st
+  const activeCertId = activeRenderState.category === 'certificate'
+    ? getEffectiveCertId(activeRenderState.issueId, activeRenderState.recipientName, activeRenderState.courseTitle, csvRows.length ? csvIdx : undefined)
+    : ''
 
   const switchCategory = (cat: AssetCategory) => {
     setSt(prev => ({ ...prev, category: cat, ...DEFAULT_TITLES[cat] }))
   }
+
+  const resetDesign = () => {
+    clearDraft(ASSETS_DRAFT_KEY)
+    setCsvRows([])
+    setCsvIdx(0)
+    setCsvName('')
+    setSt(createDefaultState())
+    toast('ডিফল্ট ডিজাইন ফিরিয়ে আনা হয়েছে')
+  }
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      saveDraft(ASSETS_DRAFT_KEY, st, ['logoUrl', 'logo2Url', 'watermarkUrl', 'photoUrl', 'sig1Url', 'sig2Url'])
+    }, 250)
+    return () => clearTimeout(t)
+  }, [st])
 
   useEffect(() => {
     Promise.all([
@@ -1154,11 +1294,12 @@ export function Assets() {
       document.fonts?.ready,
     ]).then(() => setFontsReady(true)).catch(() => setFontsReady(true))
 
-    if (!cachedSite?.logo) {
-      api('/site').then(d => {
-        if (d?.logo) setSt(prev => (prev.logoUrl ? prev : { ...prev, logoUrl: d.logo }))
-      }).catch(() => { })
-    }
+    api('/site', { force: true }).then(d => {
+      const liveLogo = d?.logo || d?.favicon || ''
+      if (liveLogo) {
+        setSt(prev => (!prev.logoUrl || prev.logoUrl === '/default-logo.webp' ? { ...prev, logoUrl: liveLogo } : prev))
+      }
+    }).catch(() => { })
   }, [])
 
   useEffect(() => { let ok = true; loadImage(st.logoUrl).then(i => ok && setLogoImg(i)); return () => { ok = false } }, [st.logoUrl])
@@ -1169,35 +1310,88 @@ export function Assets() {
   useEffect(() => { let ok = true; loadImage(st.sig2Url).then(i => ok && setSig2Img(i)); return () => { ok = false } }, [st.sig2Url])
 
   useEffect(() => {
-    if (!previewRef.current) return
-    renderAsset(previewRef.current, st, logoImg, logo2Img, wmImg, photoImg, sig1Img, sig2Img, false)
-  }, [st, logoImg, logo2Img, wmImg, photoImg, sig1Img, sig2Img, fontsReady])
+    if (authState !== 'ok' || !previewRef.current) return
+    renderAsset(previewRef.current, activeRenderState, logoImg, logo2Img, wmImg, photoImg, sig1Img, sig2Img, false)
+  }, [authState, st, csvRows, csvIdx, logoImg, logo2Img, wmImg, photoImg, sig1Img, sig2Img, fontsReady])
 
   const pickFile = async (e: React.ChangeEvent<HTMLInputElement>, key: 'logoUrl' | 'logo2Url' | 'watermarkUrl' | 'photoUrl' | 'sig1Url' | 'sig2Url', msg: string) => {
     const file = e.target.files?.[0]; e.target.value = ''; if (!file) return
     try { set(key, await readAsDataUrl(file)); toast(msg) } catch { toast('ছবি লোড করা যায়নি') }
   }
 
+  const pickCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; e.target.value = ''; if (!file) return
+    try {
+      const txt = await file.text()
+      const rows = parseCsvRows(txt)
+      if (!rows.length) {
+        toast('CSV ফাইলে প্রাপকের নাম পাওয়া যায়নি')
+        return
+      }
+      setCsvRows(rows)
+      setCsvIdx(0)
+      setCsvName(file.name)
+      toast(`মোট ${rows.length.toLocaleString('bn-BD')}টি সার্টিফিকেট লোড হয়েছে`)
+    } catch {
+      toast('CSV ফাইল পড়া যায়নি')
+    }
+  }
+
+  const ensureExportAssets = async () => {
+    await Promise.all([
+      document.fonts?.load('400 24px "Siyam Rupali"', 'অআক'),
+      document.fonts?.load('700 24px "Siyam Rupali"', 'অআক'),
+      document.fonts?.load('400 24px "DM Sans"'),
+      document.fonts?.load('500 24px "DM Sans"'),
+      document.fonts?.load('700 24px "DM Sans"'),
+      document.fonts?.load('400 36px "uicons-solid-rounded"'),
+      document.fonts?.ready,
+    ])
+    return Promise.all([
+      logoImg ? Promise.resolve(logoImg) : loadImage(st.logoUrl),
+      logo2Img ? Promise.resolve(logo2Img) : loadImage(st.logo2Url),
+      wmImg ? Promise.resolve(wmImg) : loadImage(st.watermarkUrl),
+      photoImg ? Promise.resolve(photoImg) : loadImage(st.photoUrl),
+      sig1Img ? Promise.resolve(sig1Img) : loadImage(st.sig1Url),
+      sig2Img ? Promise.resolve(sig2Img) : loadImage(st.sig2Url),
+    ])
+  }
+
+  const registerCertificatesInDb = async (states: AssetState[]) => {
+    const items = states
+      .filter(s => s.recipientName.trim())
+      .map(s => ({
+        cert_id: getEffectiveCertId(s.issueId, s.recipientName, s.courseTitle),
+        recipient_name: s.recipientName.trim(),
+        course_title: s.courseTitle.trim(),
+        description: s.description.trim(),
+        date_text: s.dateText.trim(),
+        design: s.certDesign,
+        signer1_name: s.signer1Name.trim(),
+        signer1_role: s.signer1Role.trim(),
+        signer2_name: s.signer2Name.trim(),
+        signer2_role: s.signer2Role.trim(),
+      }))
+    if (!items.length) return
+    try {
+      await api('/admin/certificates/issue', { method: 'POST', body: { items } })
+    } catch {
+      toast('সার্টিফিকেট ডাটাবেসে সেভ করা যায়নি — লগইন বা নেটওয়ার্ক পরীক্ষা করুন')
+    }
+  }
+
   const downloadAsset = async (fmt: 'png' | 'jpg' | 'pdf') => {
     setBusy(fmt)
     try {
-      await Promise.all([
-        document.fonts?.load('400 24px "DM Sans"'),
-        document.fonts?.load('500 24px "DM Sans"'),
-        document.fonts?.load('700 24px "DM Sans"'),
-        document.fonts?.load('400 36px "uicons-solid-rounded"'),
-        document.fonts?.ready,
-      ])
-      const [fLogo, fLogo2, fWm, fPhoto, fSig1, fSig2] = await Promise.all([
-        logoImg ? Promise.resolve(logoImg) : loadImage(st.logoUrl),
-        logo2Img ? Promise.resolve(logo2Img) : loadImage(st.logo2Url),
-        wmImg ? Promise.resolve(wmImg) : loadImage(st.watermarkUrl),
-        photoImg ? Promise.resolve(photoImg) : loadImage(st.photoUrl),
-        sig1Img ? Promise.resolve(sig1Img) : loadImage(st.sig1Url),
-        sig2Img ? Promise.resolve(sig2Img) : loadImage(st.sig2Url),
-      ])
+      const renderState = activeRenderState.category === 'certificate' && activeRenderState.recipientName.trim()
+        ? { ...activeRenderState, issueId: activeCertId }
+        : activeRenderState
+      if (renderState.category === 'certificate' && renderState.recipientName.trim()) {
+        await registerCertificatesInDb([renderState])
+      }
+      const [fLogo, fLogo2, fWm, fPhoto, fSig1, fSig2] = await ensureExportAssets()
       const cv = document.createElement('canvas')
-      renderAsset(cv, st, fLogo, fLogo2, fWm, fPhoto, fSig1, fSig2, true)
+      renderAsset(cv, renderState, fLogo, fLogo2, fWm, fPhoto, fSig1, fSig2, true)
       const base = `cpi-htc-${st.category}-${Date.now()}`
 
       if (fmt === 'pdf') {
@@ -1205,18 +1399,12 @@ export function Assets() {
         const dataUrl = cv.toDataURL('image/jpeg', 0.95)
         const pdf = new jsPDF({ orientation: cv.width > cv.height ? 'landscape' : 'portrait', unit: 'pt', format: [cv.width * 0.24, cv.height * 0.24] })
         pdf.addImage(dataUrl, 'JPEG', 0, 0, cv.width * 0.24, cv.height * 0.24)
-        const url = URL.createObjectURL(pdf.output('blob'))
-        const a = document.createElement('a'); a.href = url; a.download = `${base}.pdf`
-        document.body.appendChild(a); a.click(); document.body.removeChild(a)
-        setTimeout(() => URL.revokeObjectURL(url), 15000)
+        triggerBlobDownload(pdf.output('blob'), `${base}.pdf`)
       } else {
         const mime = fmt === 'png' ? 'image/png' : 'image/jpeg'
         const blob = await new Promise<Blob | null>(res => cv.toBlob(res, mime, fmt === 'jpg' ? 0.96 : undefined))
         if (!blob) throw new Error('export failed')
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a'); a.href = url; a.download = `${base}.${fmt}`
-        document.body.appendChild(a); a.click(); document.body.removeChild(a)
-        setTimeout(() => URL.revokeObjectURL(url), 15000)
+        triggerBlobDownload(blob, `${base}.${fmt}`)
       }
       toast(`${fmt.toUpperCase()} ডাউনলোড শুরু হয়েছে`)
     } catch (err) {
@@ -1225,6 +1413,143 @@ export function Assets() {
     } finally {
       setBusy(null)
     }
+  }
+
+  const downloadBulk = async (mode: 'png' | 'jpg' | 'pdf-zip' | 'pdf-all') => {
+    if (!csvRows.length) return
+    setBulkBusy(mode)
+    setBulkProg({ done: 0, total: csvRows.length })
+    try {
+      const mergedList = csvRows.map((row, idx) => mergeCsvRow(row, idx))
+      await registerCertificatesInDb(mergedList)
+      const [fLogo, fLogo2, fWm, fPhoto, fSig1, fSig2] = await ensureExportAssets()
+      const cv = document.createElement('canvas')
+
+      if (mode === 'pdf-all') {
+        const { jsPDF } = await import('jspdf')
+        let pdf: InstanceType<typeof jsPDF> | null = null
+        for (let i = 0; i < mergedList.length; i++) {
+          renderAsset(cv, mergedList[i], fLogo, fLogo2, fWm, fPhoto, fSig1, fSig2, true)
+          const dataUrl = cv.toDataURL('image/jpeg', 0.94)
+          const pw = cv.width * 0.24, ph = cv.height * 0.24
+          if (!pdf) {
+            pdf = new jsPDF({ orientation: cv.width > cv.height ? 'landscape' : 'portrait', unit: 'pt', format: [pw, ph] })
+          } else {
+            pdf.addPage([pw, ph], cv.width > cv.height ? 'landscape' : 'portrait')
+          }
+          pdf.addImage(dataUrl, 'JPEG', 0, 0, pw, ph)
+          setBulkProg({ done: i + 1, total: mergedList.length })
+          await new Promise(r => setTimeout(r, 0))
+        }
+        if (pdf) triggerBlobDownload(pdf.output('blob'), `cpi-htc-certificates-${mergedList.length}.pdf`)
+        toast(`${mergedList.length.toLocaleString('bn-BD')}টি সার্টিফিকেট PDF ডাউনলোড শুরু হয়েছে`)
+        return
+      }
+
+      const jsPdfMod = mode === 'pdf-zip' ? await import('jspdf') : null
+      const entries: { name: string; data: Uint8Array }[] = []
+      const ext = mode === 'pdf-zip' ? 'pdf' : mode
+
+      for (let i = 0; i < mergedList.length; i++) {
+        const rowState = mergedList[i]
+        renderAsset(cv, rowState, fLogo, fLogo2, fWm, fPhoto, fSig1, fSig2, true)
+        const safeName = (rowState.recipientName || `certificate-${i + 1}`).replace(/[\\/:*?"<>|]/g, '-').slice(0, 60)
+        const fname = `${String(i + 1).padStart(3, '0')}-${safeName}.${ext}`
+        let buf: ArrayBuffer
+        if (mode === 'pdf-zip' && jsPdfMod) {
+          const dataUrl = cv.toDataURL('image/jpeg', 0.94)
+          const pw = cv.width * 0.24, ph = cv.height * 0.24
+          const pdf = new jsPdfMod.jsPDF({ orientation: cv.width > cv.height ? 'landscape' : 'portrait', unit: 'pt', format: [pw, ph] })
+          pdf.addImage(dataUrl, 'JPEG', 0, 0, pw, ph)
+          buf = await pdf.output('blob').arrayBuffer()
+        } else {
+          const mime = mode === 'png' ? 'image/png' : 'image/jpeg'
+          const blob = await new Promise<Blob | null>(res => cv.toBlob(res, mime, mode === 'jpg' ? 0.95 : undefined))
+          if (!blob) throw new Error('export failed')
+          buf = await blob.arrayBuffer()
+        }
+        entries.push({ name: fname, data: new Uint8Array(buf) })
+        setBulkProg({ done: i + 1, total: csvRows.length })
+        await new Promise(r => setTimeout(r, 0))
+      }
+
+      triggerBlobDownload(createZipBlob(entries), `cpi-htc-certificates-${csvRows.length}-${ext}.zip`)
+      toast(`${csvRows.length.toLocaleString('bn-BD')}টি সার্টিফিকেট ZIP ডাউনলোড শুরু হয়েছে`)
+    } catch (err) {
+      console.error(err)
+      toast('বাল্ক সার্টিফিকেট তৈরি করা যায়নি')
+    } finally {
+      setBulkBusy(null)
+      setBulkProg(null)
+    }
+  }
+
+  const submitLogin = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    setLoginBusy(true)
+    setLoginErr('')
+    const d = new FormData(e.currentTarget)
+    try {
+      const r = await api('/auth/login', { method: 'POST', body: { email: String(d.get('email')), password: String(d.get('password')) } })
+      localStorage.setItem('tk', r.token)
+      const me = await api('/auth/me').catch(() => null)
+      setAuthState(me?.role === 'admin' ? 'ok' : 'no')
+    } catch (er: any) {
+      const msg = er?.message
+      setLoginErr(msg && msg !== 'ত্রুটি হয়েছে' ? msg : 'সার্ভারের সাথে সংযোগ করা যাচ্ছে না বা তথ্য সঠিক নয়।')
+    } finally {
+      setLoginBusy(false)
+    }
+  }
+
+  const logoutAssets = () => {
+    localStorage.removeItem('tk')
+    setAuthState('login')
+  }
+
+  if (authState === 'load') return <p className="p-10 text-center">লোড হচ্ছে…</p>
+  if (authState === 'no') {
+    return (
+      <div className="min-h-screen grid place-items-center px-4">
+        <div className="text-center space-y-3 border border-line bg-white p-6">
+          <p>আপনার এই স্টুডিওতে প্রবেশের অনুমতি নেই।</p>
+          <button type="button" className="btn" onClick={logoutAssets}>অন্য অ্যাকাউন্টে প্রবেশ করুন</button>
+        </div>
+      </div>
+    )
+  }
+  if (authState === 'login') {
+    return (
+      <div className="min-h-screen bg-off/60 grid place-items-center px-4">
+        <form onSubmit={submitLogin} className="w-full max-w-sm bg-white border-t-4 border-red border-x border-b border-line p-6 space-y-4">
+          <Link to="/" className="block text-center text-lg font-bold text-red leading-snug">{st.clubName}</Link>
+          <h1 className="text-center text-lg font-bold flex items-center justify-center gap-2">
+            <Fi n="lock" c="text-red" />অফিশিয়াল ডকুমেন্ট স্টুডিও প্রবেশ
+          </h1>
+          <p className="text-xs text-mute text-center">সার্টিফিকেট ও নোটিশ তৈরির জন্য অ্যাডমিন ইমেইল ও পাসওয়ার্ড দিন।</p>
+          <label className="block text-sm">
+            ইমেইল
+            <input name="email" type="email" required className="inp mt-1" autoComplete="email" />
+          </label>
+          <label className="block text-sm">
+            পাসওয়ার্ড
+            <div className="relative mt-1">
+              <input name="password" type={showPw ? 'text' : 'password'} required className="inp pr-10" autoComplete="current-password" />
+              <button type="button" aria-label={showPw ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'} onClick={() => setShowPw(!showPw)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-mute hover:text-ink">
+                <Fi n={showPw ? 'eye-crossed' : 'eye'} />
+              </button>
+            </div>
+          </label>
+          {loginErr && <p role="alert" className="text-red text-sm">{loginErr}</p>}
+          <button className="btn w-full inline-flex items-center justify-center gap-1.5" disabled={loginBusy}>
+            <Fi n="arrow-right-to-bracket" />{loginBusy ? 'অপেক্ষা করুন…' : 'প্রবেশ করুন'}
+          </button>
+          <div className="text-center text-xs text-mute pt-1">
+            <Link to="/" className="hover:underline">মূল পোর্টালে ফিরুন</Link>
+          </div>
+        </form>
+      </div>
+    )
   }
 
   return (
@@ -1246,6 +1571,12 @@ export function Assets() {
                 <Fi n={ic} />{label}
               </button>
             ))}
+            <button type="button" onClick={resetDesign} className="px-3 py-1.5 text-xs sm:text-sm border border-line bg-white hover:border-red inline-flex items-center gap-1.5">
+              <Fi n="trash" />রিসেট
+            </button>
+            <button type="button" onClick={logoutAssets} className="px-3 py-1.5 text-xs sm:text-sm border border-line bg-white hover:border-red inline-flex items-center gap-1.5">
+              <Fi n="sign-out-alt" />লগআউট
+            </button>
           </div>
         </div>
       </header>
@@ -1255,6 +1586,15 @@ export function Assets() {
           <div className="bg-white border border-line p-2 sm:p-3 shadow-sm">
             <canvas ref={previewRef} className="w-full h-auto block border border-line bg-white" />
           </div>
+          {st.category === 'certificate' && csvRows.length > 0 && (
+            <div className="bg-white border border-red/40 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-[#0D5D20]">CSV প্রিভিউ ({csvIdx + 1}/{csvRows.length}): {csvRows[csvIdx]?.recipientName}</span>
+              <div className="flex items-center gap-1.5">
+                <button type="button" disabled={csvIdx <= 0} onClick={() => setCsvIdx(i => Math.max(0, i - 1))} className="px-2 py-0.5 border border-line bg-white disabled:opacity-40">পূর্ববর্তী</button>
+                <button type="button" disabled={csvIdx >= csvRows.length - 1} onClick={() => setCsvIdx(i => Math.min(csvRows.length - 1, i + 1))} className="px-2 py-0.5 border border-line bg-white disabled:opacity-40">পরবর্তী</button>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-2.5">
             <button type="button" disabled={busy !== null} onClick={() => downloadAsset('png')} className="btn w-full text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 font-bold disabled:opacity-60">
               <Fi n="picture" />{busy === 'png' ? 'তৈরি হচ্ছে…' : 'PNG ডাউনলোড'}
@@ -1347,10 +1687,16 @@ export function Assets() {
                 <input className="inp mt-1 text-sm" value={st.clubAddress} onChange={e => set('clubAddress', e.target.value)} />
               </label>
             </div>
-            <label className="block text-xs">
-              <span className="text-mute">ক্লাব স্লোগান</span>
-              <input className="inp mt-1 text-sm" value={st.clubSlogan} onChange={e => set('clubSlogan', e.target.value)} />
-            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="block text-xs">
+                <span className="text-mute">ক্লাব স্লোগান</span>
+                <input className="inp mt-1 text-sm" value={st.clubSlogan} onChange={e => set('clubSlogan', e.target.value)} />
+              </label>
+              <label className="block text-xs">
+                <span className="text-mute">ইমেইল ঠিকানা</span>
+                <input className="inp mt-1 text-sm" value={st.clubEmail} onChange={e => set('clubEmail', e.target.value)} placeholder="cpihtc@gmail.com" />
+              </label>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
               <label className="block text-xs">
                 <span className="text-mute block mb-1">ক্লাব লোগো (বাম / হেডার)</span>
@@ -1407,6 +1753,45 @@ export function Assets() {
 
           <div className="bg-white border border-line p-3.5 sm:p-4 space-y-2.5">
             <h2 className="font-bold text-base border-b border-line pb-1.5">৩. মূল তথ্য ও লেখা</h2>
+            {st.category === 'certificate' && (
+              <div className="border border-[#0D5D20]/30 bg-[#f0fdf4]/70 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#0D5D20]">CSV দিয়ে একসাথে সব সার্টিফিকেট তৈরি ও ডাউনলোড</span>
+                  <button type="button" onClick={downloadSampleCsv} className="text-[11px] font-bold text-red underline">নমুনা CSV ডাউনলোড</button>
+                </div>
+                <p className="text-[11px] text-ink/80">কলাম: <code className="bg-white px-1 border border-line">name</code> (আবশ্যিক), ঐচ্ছিক: <code className="bg-white px-1 border border-line">course</code>, <code className="bg-white px-1 border border-line">id</code>, <code className="bg-white px-1 border border-line">date</code>, <code className="bg-white px-1 border border-line">description</code></p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="btn text-xs py-1.5 px-3 cursor-pointer inline-flex items-center gap-1.5">
+                    <Fi n="folder" />{csvRows.length ? 'অন্য CSV আপলোড' : 'CSV ফাইল আপলোড করুন'}
+                    <input type="file" accept=".csv,text/csv" className="hidden" onChange={pickCsv} />
+                  </label>
+                  {csvRows.length > 0 && (
+                    <button type="button" onClick={() => { setCsvRows([]); setCsvIdx(0); setCsvName('') }} className="text-xs text-red font-bold">বাতিল ({csvName})</button>
+                  )}
+                </div>
+                {csvRows.length > 0 && (
+                  <div className="space-y-2 pt-1 border-t border-[#0D5D20]/20">
+                    <p className="text-xs font-bold text-ink">
+                      মোট {csvRows.length.toLocaleString('bn-BD')}টি সার্টিফিকেট প্রস্তুত{bulkProg ? ` — তৈরি হচ্ছে ${bulkProg.done}/${bulkProg.total}…` : ''}
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button type="button" disabled={bulkBusy !== null} onClick={() => downloadBulk('png')} className="btn text-[11px] py-1.5 font-bold disabled:opacity-60">
+                        {bulkBusy === 'png' ? 'তৈরি হচ্ছে…' : 'সব PNG (ZIP)'}
+                      </button>
+                      <button type="button" disabled={bulkBusy !== null} onClick={() => downloadBulk('jpg')} className="btn2 bg-white text-[11px] py-1.5 font-bold disabled:opacity-60">
+                        {bulkBusy === 'jpg' ? 'তৈরি হচ্ছে…' : 'সব JPG (ZIP)'}
+                      </button>
+                      <button type="button" disabled={bulkBusy !== null} onClick={() => downloadBulk('pdf-zip')} className="btn2 bg-white text-[11px] py-1.5 font-bold disabled:opacity-60">
+                        {bulkBusy === 'pdf-zip' ? 'তৈরি হচ্ছে…' : 'সব PDF (ZIP)'}
+                      </button>
+                      <button type="button" disabled={bulkBusy !== null} onClick={() => downloadBulk('pdf-all')} className="btn2 bg-white text-[11px] py-1.5 font-bold disabled:opacity-60">
+                        {bulkBusy === 'pdf-all' ? 'তৈরি হচ্ছে…' : '১টি PDF-এ সবগুলো'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             {st.category !== 'notice' && (
               <label className="block text-xs">
                 <span className="text-mute">{st.category === 'testimonial' ? 'বক্তা / প্রাপকের নাম' : 'প্রাপকের নাম'}</span>
@@ -1429,6 +1814,12 @@ export function Assets() {
               <label className="block text-xs"><span className="text-mute">তারিখ</span><input className="inp mt-1 text-sm" value={st.dateText} onChange={e => set('dateText', e.target.value)} /></label>
               <label className="block text-xs"><span className="text-mute">আইডি / স্মারক নং (ঐচ্ছিক)</span><input className="inp mt-1 text-sm" value={st.issueId} onChange={e => set('issueId', e.target.value)} placeholder="যেমন: CPITHC-2026-01" /></label>
             </div>
+            {st.category === 'certificate' && (
+              <div className="text-[11px] bg-off border border-line px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span>QR যাচাই আইডি: <strong className="text-[#0D5D20]">{activeCertId}</strong></span>
+                <Link to={`/verify/${encodeURIComponent(activeCertId)}`} target="_blank" className="text-red font-bold hover:underline">যাচাই পেজ দেখুন</Link>
+              </div>
+            )}
             {st.category === 'testimonial' && st.testiDesign === 'quote-card' && (
               <div className="grid grid-cols-2 gap-2">
                 <label className="block text-xs"><span className="text-mute">হ্যাশট্যাগ</span><input className="inp mt-1 text-sm" value={st.bottomTag} onChange={e => set('bottomTag', e.target.value)} placeholder="#CPIHighTechClub" /></label>

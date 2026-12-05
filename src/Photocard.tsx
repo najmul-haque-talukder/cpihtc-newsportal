@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, Fi, toast, useSEO } from './lib'
+import { api, Fi, toast, useSEO, primeCache, loadDraft, saveDraft, clearDraft } from './lib'
 import { readSiteCache } from './Ads'
 
 type HighlightStyle = 'text' | 'bg'
@@ -175,6 +175,33 @@ function drawCoverPhoto(
   }
 }
 
+function splitLogoLines(rawText: string, maxWidth: number, ctx: CanvasRenderingContext2D): string[] {
+  const explicit = rawText
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map(s => s.trim())
+    .filter(Boolean)
+  if (explicit.length >= 2) return [explicit[0], explicit.slice(1).join(' ')]
+  const single = explicit[0] || ''
+  if (!single) return []
+  const words = single.split(/\s+/).filter(Boolean)
+  if (words.length >= 2 && ctx.measureText(single).width > maxWidth) {
+    let bestIdx = 1
+    let bestDiff = Infinity
+    for (let i = 1; i < words.length; i++) {
+      const a = words.slice(0, i).join(' ')
+      const b = words.slice(i).join(' ')
+      const diff = Math.abs(ctx.measureText(a).width - ctx.measureText(b).width)
+      if (diff < bestDiff) {
+        bestDiff = diff
+        bestIdx = i
+      }
+    }
+    return [words.slice(0, bestIdx).join(' '), words.slice(bestIdx).join(' ')]
+  }
+  return [single]
+}
+
 function drawLogoOrText(
   ctx: CanvasRenderingContext2D,
   logoImg: HTMLImageElement | null,
@@ -182,25 +209,77 @@ function drawLogoOrText(
   x: number, y: number, w: number, h: number,
   k: number,
   textColor = '#18181b',
-  align: 'center' | 'left' = 'center'
+  align: 'center' | 'left' = 'left'
 ) {
-  if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
+  const hasImg = Boolean(logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0)
+  const cleanText = logoText.trim()
+
+  if (hasImg && cleanText && logoImg) {
+    const maxLogoW = Math.min(h, w * 0.24)
+    const scale = Math.min(maxLogoW / logoImg.naturalWidth, h / logoImg.naturalHeight)
+    const dw = logoImg.naturalWidth * scale
+    const dh = logoImg.naturalHeight * scale
+    const gap = Math.max(10 * k, dh * 0.2)
+    const maxTextW = Math.max(40 * k, w - dw - gap)
+
+    let lFont = Math.min(22 * k, h * 0.34)
+    ctx.font = `700 ${lFont}px "DM Sans", "Siyam Rupali", sans-serif`
+    let lines = splitLogoLines(cleanText, maxTextW, ctx)
+    while (lFont > 11 * k) {
+      ctx.font = `700 ${lFont}px "DM Sans", "Siyam Rupali", sans-serif`
+      const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width), 0)
+      const totalTextH = lines.length * lFont * 1.24
+      if (maxLineW <= maxTextW && totalTextH <= h * 0.96) break
+      lFont -= 0.8 * k
+    }
+    ctx.font = `700 ${lFont}px "DM Sans", "Siyam Rupali", sans-serif`
+    const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width), 0)
+    const groupW = dw + gap + maxLineW
+    const startX = align === 'left' ? x : x + Math.max(0, (w - groupW) / 2)
+
+    ctx.drawImage(logoImg, startX, y + (h - dh) / 2, dw, dh)
+
+    const lineH = lFont * 1.24
+    const totalH = lines.length * lineH
+    let textY = y + (h - totalH) / 2 + lineH * 0.52
+    ctx.fillStyle = textColor
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    for (const ln of lines) {
+      ctx.fillText(ln, startX + dw + gap, textY)
+      textY += lineH
+    }
+    return
+  }
+
+  if (hasImg && logoImg) {
     const scale = Math.min(w / logoImg.naturalWidth, h / logoImg.naturalHeight)
     const dw = logoImg.naturalWidth * scale
     const dh = logoImg.naturalHeight * scale
     const dx = align === 'left' ? x : x + (w - dw) / 2
     ctx.drawImage(logoImg, dx, y + (h - dh) / 2, dw, dh)
-  } else if (logoText.trim()) {
-    let lFont = 26 * k
+  } else if (cleanText) {
+    let lFont = 24 * k
     ctx.font = `700 ${lFont}px "DM Sans", "Siyam Rupali", sans-serif`
-    while (ctx.measureText(logoText).width > w && lFont > 12 * k) {
-      lFont -= 1.2 * k
+    let lines = splitLogoLines(cleanText, w, ctx)
+    while (lFont > 11 * k) {
       ctx.font = `700 ${lFont}px "DM Sans", "Siyam Rupali", sans-serif`
+      const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width), 0)
+      const totalTextH = lines.length * lFont * 1.24
+      if (maxLineW <= w && totalTextH <= h * 0.96) break
+      lFont -= 0.9 * k
     }
+    ctx.font = `700 ${lFont}px "DM Sans", "Siyam Rupali", sans-serif`
+    const lineH = lFont * 1.24
+    const totalH = lines.length * lineH
+    let textY = y + (h - totalH) / 2 + lineH * 0.52
     ctx.fillStyle = textColor
-    ctx.textAlign = align
+    ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
-    ctx.fillText(logoText, align === 'left' ? x : x + w / 2, y + h / 2 + 1 * k)
+    for (const ln of lines) {
+      ctx.fillText(ln, x, textY)
+      textY += lineH
+    }
   }
 }
 
@@ -310,10 +389,10 @@ function renderPhotocard(
     // Top row: logo & date pill
     if (logoImg || st.logoText.trim()) {
       ctx.save()
-      roundRectPath(ctx, 76 * k, 56 * k, 280 * k, 68 * k, 14 * k)
+      roundRectPath(ctx, 76 * k, 52 * k, 500 * k, 76 * k, 16 * k)
       ctx.fillStyle = 'rgba(255,255,255,0.95)'
       ctx.fill()
-      drawLogoOrText(ctx, logoImg, st.logoText, 92 * k, 64 * k, 248 * k, 52 * k, k, st.themeColor)
+      drawLogoOrText(ctx, logoImg, st.logoText, 94 * k, 60 * k, 464 * k, 60 * k, k, st.themeColor, 'left')
       ctx.restore()
     }
     if (st.dateText.trim()) {
@@ -451,7 +530,7 @@ function renderPhotocard(
     if (st.dateText.trim()) {
       ctx.save()
       ctx.font = `700 ${24 * k}px "DM Sans", "Siyam Rupali", sans-serif`
-      const bw = Math.min(440 * k, ctx.measureText(st.dateText).width + 48 * k)
+      const bw = Math.min(370 * k, ctx.measureText(st.dateText).width + 48 * k)
       roundRectPath(ctx, 56 * k, 48 * k, bw, 56 * k, 28 * k)
       ctx.fillStyle = st.accentColor
       ctx.fill()
@@ -463,10 +542,10 @@ function renderPhotocard(
     }
     if (logoImg || st.logoText.trim()) {
       ctx.save()
-      roundRectPath(ctx, size - 356 * k, 44 * k, 300 * k, 64 * k, 32 * k)
+      roundRectPath(ctx, size - 526 * k, 42 * k, 470 * k, 72 * k, 36 * k)
       ctx.fillStyle = 'rgba(255,255,255,0.94)'
       ctx.fill()
-      drawLogoOrText(ctx, logoImg, st.logoText, size - 340 * k, 50 * k, 268 * k, 52 * k, k, st.themeColor)
+      drawLogoOrText(ctx, logoImg, st.logoText, size - 504 * k, 49 * k, 426 * k, 58 * k, k, st.themeColor, 'left')
       ctx.restore()
     }
 
@@ -490,7 +569,7 @@ function renderPhotocard(
     ctx.fillRect(0, 0, size, 16 * k)
 
     // Masthead row
-    drawLogoOrText(ctx, logoImg, st.logoText, 64 * k, 36 * k, 460 * k, 64 * k, k, st.themeColor, 'left')
+    drawLogoOrText(ctx, logoImg, st.logoText, 64 * k, 33 * k, 580 * k, 70 * k, k, st.themeColor, 'left')
     if (st.dateText.trim()) {
       ctx.save()
       ctx.fillStyle = '#52525b'
@@ -552,10 +631,10 @@ function renderPhotocard(
     // Logo pill top-right
     if (logoImg || st.logoText.trim()) {
       ctx.save()
-      roundRectPath(ctx, splitX + 44 * k, 46 * k, size - splitX - 88 * k, 72 * k, 14 * k)
+      roundRectPath(ctx, splitX + 40 * k, 44 * k, size - splitX - 80 * k, 80 * k, 16 * k)
       ctx.fillStyle = '#ffffff'
       ctx.fill()
-      drawLogoOrText(ctx, logoImg, st.logoText, splitX + 60 * k, 54 * k, size - splitX - 120 * k, 56 * k, k, st.themeColor)
+      drawLogoOrText(ctx, logoImg, st.logoText, splitX + 58 * k, 52 * k, size - splitX - 116 * k, 64 * k, k, st.themeColor, 'left')
       ctx.restore()
     }
 
@@ -635,7 +714,7 @@ function renderPhotocard(
     ctx.restore()
 
     // Top pill header
-    const pillW = 730 * k, pillH = 84 * k, pillX = (size - pillW) / 2, pillY = 66 * k
+    const pillW = 860 * k, pillH = 88 * k, pillX = (size - pillW) / 2, pillY = 64 * k
     ctx.save()
     roundRectPath(ctx, pillX, pillY, pillW, pillH, pillH / 2)
     ctx.fillStyle = '#ffffff'
@@ -646,7 +725,7 @@ function renderPhotocard(
 
     const hasDate = Boolean(st.dateText.trim())
     const hasLogo = Boolean(logoImg || st.logoText.trim())
-    const divX = pillX + pillW * 0.46
+    const divX = pillX + pillW * 0.36
     if (hasDate && hasLogo) {
       ctx.beginPath()
       ctx.moveTo(divX, pillY + 14 * k)
@@ -672,9 +751,9 @@ function renderPhotocard(
       ctx.fillText(st.dateText, leftX + leftW / 2, pillY + pillH / 2 + 1 * k)
     }
     if (hasLogo) {
-      const rightX = hasDate ? divX + 16 * k : pillX + 24 * k
-      const rightW = hasDate ? pillX + pillW - divX - 36 * k : pillW - 48 * k
-      drawLogoOrText(ctx, logoImg, st.logoText, rightX, pillY + 10 * k, rightW, pillH - 20 * k, k, '#18181b')
+      const rightX = hasDate ? divX + 20 * k : pillX + 36 * k
+      const rightW = hasDate ? pillX + pillW - divX - 44 * k : pillW - 72 * k
+      drawLogoOrText(ctx, logoImg, st.logoText, rightX, pillY + 10 * k, rightW, pillH - 20 * k, k, '#18181b', 'left')
     }
     ctx.restore()
 
@@ -769,16 +848,20 @@ function readAsDataUrl(file: File): Promise<string> {
   })
 }
 
+const DEFAULT_WEB_LOGO = '/default-logo.webp'
+const PHOTOCARD_DRAFT_KEY = 'cpithc_photocard_draft_v1'
+
 export function Photocard() {
   useSEO({ title: 'ফটোকার্ড মেকার', description: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাবের ফটোকার্ড মেকার।', noindex: true })
   const cachedSite = readSiteCache()
+  const initialWebLogo = cachedSite?.logo || cachedSite?.favicon || DEFAULT_WEB_LOGO
   const todayBn = new Date().toLocaleDateString('bn-BD', { year: 'numeric', month: 'long', day: 'numeric' })
 
-  const [st, setSt] = useState<CardState>({
+  const createDefaultState = (logo = initialWebLogo): CardState => ({
     template: 'split',
     dateText: todayBn,
-    logoUrl: cachedSite?.logo || '',
-    logoText: 'সিপিআই হাই-টেক ক্লাব',
+    logoUrl: logo,
+    logoText: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট\nহাই-টেক ক্লাব',
     photoUrl: '',
     photoZoom: 1,
     photoX: 50,
@@ -798,8 +881,12 @@ export function Photocard() {
     accentColor: '#15803d',
   })
 
+  const [st, setSt] = useState<CardState>(() => loadDraft(PHOTOCARD_DRAFT_KEY, createDefaultState()))
+
   const previewRef = useRef<HTMLCanvasElement>(null)
   const headlineRef = useRef<HTMLTextAreaElement>(null)
+  const userEditedLogo = useRef(Boolean(st.logoUrl && st.logoUrl !== initialWebLogo))
+  const [webLogo, setWebLogo] = useState<string>(initialWebLogo)
   const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null)
   const [photoImg, setPhotoImg] = useState<HTMLImageElement | null>(null)
   const [fontsReady, setFontsReady] = useState(false)
@@ -815,16 +902,28 @@ export function Photocard() {
       document.fonts?.load('700 24px "DM Sans"'),
       document.fonts?.ready,
     ]).then(() => setFontsReady(true)).catch(() => setFontsReady(true))
-    if (!cachedSite?.logo) {
-      api('/site').then(d => {
-        if (d?.logo) setSt(prev => (prev.logoUrl ? prev : { ...prev, logoUrl: d.logo }))
-      }).catch(() => { })
-    }
+    api('/site', { force: true }).then(d => {
+      if (!d) return
+      primeCache('/site', d)
+      try { localStorage.setItem('tt_site', JSON.stringify(d)) } catch { }
+      const liveLogo = d.logo || d.favicon || DEFAULT_WEB_LOGO
+      setWebLogo(liveLogo)
+      if (!userEditedLogo.current) {
+        setSt(prev => (prev.logoUrl === liveLogo ? prev : { ...prev, logoUrl: liveLogo }))
+      }
+    }).catch(() => { })
   }, [])
 
   useEffect(() => {
     let ok = true
-    loadImage(st.logoUrl).then(img => { if (ok) setLogoImg(img) })
+    loadImage(st.logoUrl).then(img => {
+      if (!ok) return
+      if (!img && st.logoUrl && st.logoUrl !== DEFAULT_WEB_LOGO && !userEditedLogo.current) {
+        setSt(prev => ({ ...prev, logoUrl: DEFAULT_WEB_LOGO }))
+        return
+      }
+      setLogoImg(img)
+    })
     return () => { ok = false }
   }, [st.logoUrl])
 
@@ -833,6 +932,18 @@ export function Photocard() {
     loadImage(st.photoUrl).then(img => { if (ok) setPhotoImg(img) })
     return () => { ok = false }
   }, [st.photoUrl])
+
+  useEffect(() => {
+    const t = setTimeout(() => saveDraft(PHOTOCARD_DRAFT_KEY, st, ['photoUrl', 'logoUrl']), 250)
+    return () => clearTimeout(t)
+  }, [st])
+
+  const resetDesign = () => {
+    clearDraft(PHOTOCARD_DRAFT_KEY)
+    userEditedLogo.current = false
+    setSt(createDefaultState(webLogo))
+    toast('ডিফল্ট ডিজাইন ফিরিয়ে আনা হয়েছে')
+  }
 
   useEffect(() => {
     if (!previewRef.current) return
@@ -845,6 +956,7 @@ export function Photocard() {
     if (!file) return
     try {
       const url = await readAsDataUrl(file)
+      if (key === 'logoUrl') userEditedLogo.current = true
       set(key, url)
       toast(msg)
     } catch {
@@ -925,9 +1037,14 @@ export function Photocard() {
             <h1 className="text-lg sm:text-2xl font-bold text-red leading-snug">ফটোকার্ড মেকার (4K UHD)</h1>
             <p className="text-xs sm:text-sm text-mute leading-snug">কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাব — লগইন ছাড়াই তাৎক্ষণিক নিউজ ফটোকার্ড তৈরি ও 4K ডাউনলোড</p>
           </div>
-          <Link to="/" className="btn2 text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 bg-white shrink-0 w-full sm:w-auto">
-            <Fi n="home" />মূল পোর্টালে ফিরুন
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
+            <button type="button" onClick={resetDesign} className="btn2 text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 bg-white">
+              <Fi n="trash" />রিসেট ডিজাইন
+            </button>
+            <Link to="/" className="btn2 text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 bg-white flex-1 sm:flex-initial">
+              <Fi n="home" />মূল পোর্টালে ফিরুন
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -987,16 +1104,25 @@ export function Photocard() {
                 <input type="file" accept="image/*" className="block w-full max-w-full text-xs" onChange={e => pickFile(e, 'logoUrl', 'লোগো যোগ হয়েছে')} />
               </label>
               <label className="block min-w-0">
-                <span className="text-xs text-mute">বিকল্প লোগো টেক্সট (ছবি না দিলে)</span>
-                <input className="inp mt-1 text-sm" value={st.logoText} onChange={e => set('logoText', e.target.value)} placeholder="সিপিআই হাই-টেক ক্লাব" />
+                <span className="text-xs text-mute">লোগোর পাশের লেখা / ক্লাবের নাম (২ লাইনের জন্য এন্টার দিন)</span>
+                <textarea rows={2} className="inp mt-1 text-sm leading-snug" value={st.logoText} onChange={e => set('logoText', e.target.value)} placeholder={'কুমিল্লা পলিটেকনিক ইনস্টিটিউট\nহাই-টেক ক্লাব'} />
               </label>
             </div>
-            {st.logoUrl && (
-              <div className="flex items-center justify-between gap-2 bg-off border border-line px-3 py-2">
-                <img src={st.logoUrl} alt="লোগো" className="h-8 w-auto max-w-[160px] object-contain" />
-                <button type="button" onClick={() => set('logoUrl', '')} className="text-red text-xs inline-flex items-center gap-1 shrink-0">
-                  <Fi n="trash" />লোগো সরান
-                </button>
+            {(st.logoUrl || webLogo) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-off border border-line px-3 py-2">
+                {st.logoUrl ? <img src={st.logoUrl} alt="লোগো" className="h-8 w-auto max-w-[160px] object-contain" /> : <span className="text-xs text-mute">লোগো সরানো হয়েছে</span>}
+                <div className="flex items-center gap-3 shrink-0">
+                  {st.logoUrl !== webLogo && (
+                    <button type="button" onClick={() => { userEditedLogo.current = false; set('logoUrl', webLogo) }} className="text-xs text-[#0D5D20] font-bold hover:underline">
+                      ওয়েব লোগো বসান
+                    </button>
+                  )}
+                  {st.logoUrl && (
+                    <button type="button" onClick={() => { userEditedLogo.current = true; set('logoUrl', '') }} className="text-red text-xs inline-flex items-center gap-1">
+                      <Fi n="trash" />লোগো সরান
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>

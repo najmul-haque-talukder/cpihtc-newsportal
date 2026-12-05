@@ -189,3 +189,34 @@ export function useSEO(opts: { title?: string; description?: string; image?: str
         link.href = canonUrl
     }, [opts.title, opts.description, opts.image, opts.type, opts.noindex, opts.path])
 }
+
+export function loadDraft<T extends Record<string, any>>(key: string, defaults: T): T {
+    try {
+        const raw = localStorage.getItem(key)
+        if (!raw) return defaults
+        const parsed = JSON.parse(raw)
+        if (!parsed || typeof parsed !== 'object') return defaults
+        return { ...defaults, ...parsed }
+    } catch {
+        return defaults
+    }
+}
+
+export function saveDraft<T extends Record<string, any>>(key: string, data: T, mediaKeys: (keyof T)[] = []) {
+    try {
+        localStorage.setItem(key, JSON.stringify(data))
+    } catch {
+        try {
+            const compact: any = { ...data }
+            for (const k of mediaKeys) {
+                const v = compact[k]
+                if (typeof v === 'string' && v.startsWith('data:') && v.length > 180_000) compact[k] = ''
+            }
+            localStorage.setItem(key, JSON.stringify(compact))
+        } catch { }
+    }
+}
+
+export function clearDraft(key: string) {
+    try { localStorage.removeItem(key) } catch { }
+}

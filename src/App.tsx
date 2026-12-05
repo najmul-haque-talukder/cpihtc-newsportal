@@ -18,6 +18,7 @@ const Login = lazy(() => import('./Admin').then(m => ({ default: m.Login })))
 const Admin = lazy(() => import('./Admin').then(m => ({ default: m.Admin })))
 const Photocard = lazy(() => import('./Photocard').then(m => ({ default: m.Photocard })))
 const Assets = lazy(() => import('./Assets').then(m => ({ default: m.Assets })))
+const VerifyCertificate = lazy(() => import('./Verify').then(m => ({ default: m.VerifyCertificate })))
 const SITE_NAME = 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাব'
 const SITE_TAGLINE = 'প্রযুক্তি, দক্ষতা, উদ্ভাবন ও সৃজনশীলতায় আগামীর দিশা'
 const nav = [
@@ -102,7 +103,7 @@ function Layout() {
     </header>
     <main className="max-w-6xl mx-auto px-4 min-h-[60vh]"><Outlet /></main>
     <footer className="max-w-6xl mx-auto px-4 mt-16 py-6 border-t-2 border-ink text-sm text-mute flex flex-wrap justify-between gap-3">
-      <span>© {SITE_NAME} — সর্বস্বত্ব সংরক্ষিত</span><span className="flex flex-wrap gap-x-4 gap-y-2">{nav.map(([t, l]) => <Link key={t} to={t}>{l}</Link>)}</span></footer>
+      <span>© {SITE_NAME} — সর্বস্বত্ব সংরক্ষিত</span><span className="flex flex-wrap gap-x-4 gap-y-2">{nav.map(([t, l]) => <Link key={t} to={t}>{l}</Link>)}<Link to="/verify">সনদ যাচাই</Link></span></footer>
   </div>
 }
 export default function App() {
@@ -118,7 +119,7 @@ export default function App() {
       <Route path="manush" element={<People />} /><Route path="manush/:slug" element={<Person />} />
       <Route path="gallery" element={<Memories />} /><Route path="gallery/:slug" element={<Memory />} />
       <Route path="smriti" element={<Memories />} /><Route path="smriti/:slug" element={<Memory />} />
-      <Route path="search" element={<Search />} /><Route path="about" element={<About />} /><Route path="*" element={<NotFound />} /></Route>
+      <Route path="search" element={<Search />} /><Route path="about" element={<About />} /><Route path="verify" element={<VerifyCertificate />} /><Route path="verify/:id" element={<VerifyCertificate />} /><Route path="*" element={<NotFound />} /></Route>
     <Route path="photocard" element={<Photocard />} />
     <Route path="assets" element={<Assets />} />
     <Route path="admin/login" element={<Login />} /><Route path="admin" element={<Admin />} /></Routes></Suspense></ErrBoundary></BrowserRouter>

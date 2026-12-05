@@ -9,7 +9,7 @@ import rateLimit from 'express-rate-limit'
 import path from 'path'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
-import { User, Cat, Journal, Person, Memory, About, Committee, Upload, DEFAULT_CATS } from './models.js'
+import { User, Cat, Journal, Person, Memory, About, Committee, Certificate, Upload, DEFAULT_CATS } from './models.js'
 import { registerSeoRoutes } from './seo.js'
 const __d = path.dirname(fileURLToPath(import.meta.url))
 const { MONGODB_URI, JWT_SECRET, PORT = 5000, VERCEL } = process.env
@@ -210,6 +210,19 @@ api.get('/search', wrap(async (req, res) => {
     res.json({ j: j.map(d => jOut(d, cm)), p: p.map(out), m: m.map(mOut), c: c.map(cOut) })
 }))
 api.get('/about', wrap(async (req, res) => { const d = await About.findOne().lean(); res.json(d ? { ...out(d), ...siteOut(d) } : {}) }))
+const certOut = d => d && { id: String(d._id), cert_id: d.cert_id, recipient_name: d.recipient_name, course_title: d.course_title || '', description: d.description || '', date_text: d.date_text || '', design: d.design || 'geometric', signer1_name: d.signer1_name || '', signer1_role: d.signer1_role || '', signer2_name: d.signer2_name || '', signer2_role: d.signer2_role || '', status: d.status || 'valid', created_at: d.created_at }
+api.get('/certificates/verify', wrap(async (req, res) => {
+    const id = Q(req, 'id').trim(); if (!id) return res.status(400).json({ error: 'সনদ নং দিন' })
+    res.set('Cache-Control', 'no-store')
+    const d = await Certificate.findOne({ cert_id_lc: id.toLowerCase() }).lean()
+    d ? res.json(certOut(d)) : res.status(404).json({ error: 'এই সনদ নং খুঁজে পাওয়া যায়নি' })
+}))
+api.get('/certificates/verify/:id', wrap(async (req, res) => {
+    const id = String(req.params.id || '').trim(); if (!id) return res.status(400).json({ error: 'সনদ নং দিন' })
+    res.set('Cache-Control', 'no-store')
+    const d = await Certificate.findOne({ cert_id_lc: id.toLowerCase() }).lean()
+    d ? res.json(certOut(d)) : res.status(404).json({ error: 'এই সনদ নং খুঁজে পাওয়া যায়নি' })
+}))
 
 // ---- অ্যাডমিন (JWT + admin role বাধ্যতামূলক)
 const M = { journal_entries: Journal, people: Person, memories: Memory, categories: Cat, committee: Committee }
@@ -220,6 +233,56 @@ api.get('/admin/stats', wrap(async (req, res) => {
     res.json([a, b, c, pg[0]?.n || 0, mg[0]?.n || 0, pub, priv])
 }))
 api.get('/admin/recent', wrap(async (q, r) => r.json((await Journal.find().select('title updated_at').sort('-updated_at').limit(5).lean()).map(out))))
+api.post('/admin/certificates/issue', wrap(async (req, res) => {
+    const raw = Array.isArray(req.body?.items) ? req.body.items : req.body?.item ? [req.body.item] : req.body?.cert_id ? [req.body] : []
+    const ops = raw
+        .map(it => {
+            const cert_id = String(it?.cert_id || '').trim()
+            const recipient_name = String(it?.recipient_name || '').trim()
+            if (!cert_id || !recipient_name) return null
+            return {
+                updateOne: {
+                    filter: { cert_id_lc: cert_id.toLowerCase() },
+                    update: {
+                        $set: {
+                            cert_id,
+                            cert_id_lc: cert_id.toLowerCase(),
+                            recipient_name,
+                            course_title: String(it?.course_title || ''),
+                            description: String(it?.description || ''),
+                            date_text: String(it?.date_text || ''),
+                            design: String(it?.design || 'geometric'),
+                            signer1_name: String(it?.signer1_name || ''),
+                            signer1_role: String(it?.signer1_role || ''),
+                            signer2_name: String(it?.signer2_name || ''),
+                            signer2_role: String(it?.signer2_role || ''),
+                            status: it?.status === 'revoked' ? 'revoked' : 'valid',
+                        }
+                    },
+                    upsert: true,
+                }
+            }
+        })
+        .filter(Boolean)
+    if (!ops.length) return res.status(400).json({ error: 'সঠিক সনদ তথ্য পাওয়া যায়নি' })
+    await Certificate.bulkWrite(ops)
+    res.json({ ok: true, count: ops.length })
+}))
+api.get('/admin/certificates', wrap(async (req, res) => {
+    const rows = await Certificate.find().sort({ created_at: -1 }).limit(200).lean()
+    res.json(rows.map(certOut))
+}))
+api.patch('/admin/certificates/:id/status', wrap(async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).end()
+    const status = req.body?.status === 'revoked' ? 'revoked' : 'valid'
+    const d = await Certificate.findByIdAndUpdate(req.params.id, { $set: { status } }, { new: true }).lean()
+    d ? res.json(certOut(d)) : res.status(404).end()
+}))
+api.delete('/admin/certificates/:id', wrap(async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).end()
+    const d = await Certificate.findByIdAndDelete(req.params.id)
+    d ? res.json({ ok: true }) : res.status(404).end()
+}))
 api.put('/admin/about', wrap(async (req, res) => {
     const u = {}
     for (const k of ['name', 'tagline', 'photo', 'location', 'email', 'bio', 'subheading', 'logo', 'logo_mode', 'favicon', 'ad_image', 'ad_link']) {
