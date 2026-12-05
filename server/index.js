@@ -233,17 +233,30 @@ api.post('/view', wrap(async (req, res) => {
     const rawVid = String(req.body?.vid || '').trim().slice(0, 64)
     const vid = rawVid || crypto.createHash('sha256').update(`${req.ip || ''}|${ua}`).digest('hex').slice(0, 24)
     const today = bdDayKey(0)
-    const prev = await Visitor.findOneAndUpdate(
-        { vid },
-        { $set: { last_seen: new Date(), last_day: today }, $setOnInsert: { first_seen: new Date() }, $inc: { views: 1 } },
-        { new: false, upsert: true }
-    ).lean()
-    const isNewAll = !prev
-    const isNewDay = !prev || prev.last_day !== today
-    await Promise.all([
-        ViewerStat.updateOne({ key: 'total' }, { $inc: { views: 1, unique_visitors: isNewAll ? 1 : 0 } }, { upsert: true }),
-        ViewerStat.updateOne({ key: `day:${today}` }, { $inc: { views: 1, unique_visitors: isNewDay ? 1 : 0 } }, { upsert: true }),
-    ])
+    let isNewAll = false
+    let isNewDay = false
+    try {
+        const prev = await Visitor.findOneAndUpdate(
+            { vid },
+            { $set: { last_seen: new Date(), last_day: today }, $setOnInsert: { first_seen: new Date() }, $inc: { views: 1 } },
+            { new: false, upsert: true }
+        ).lean()
+        isNewAll = !prev
+        isNewDay = !prev || prev.last_day !== today
+    } catch (e) {
+        if (e?.code !== 11000) throw e
+        await Visitor.updateOne({ vid }, { $set: { last_seen: new Date(), last_day: today }, $inc: { views: 1 } }).catch(() => { })
+    }
+    const incStat = async (key, uniq) => {
+        const inc = uniq ? { views: 1, unique_visitors: 1 } : { views: 1 }
+        try {
+            await ViewerStat.updateOne({ key }, { $inc: inc }, { upsert: true })
+        } catch (e) {
+            if (e?.code !== 11000) throw e
+            await ViewerStat.updateOne({ key }, { $inc: { views: 1 } }).catch(() => { })
+        }
+    }
+    await Promise.all([incStat('total', isNewAll), incStat(`day:${today}`, isNewDay)])
     res.status(204).end()
 }))
 

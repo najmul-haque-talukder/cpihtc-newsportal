@@ -226,6 +226,22 @@ export function Alumni() {
   </div>
 }
 
+function isPoemPost(a: any) {
+  const slug = a?.categories?.slug || ''
+  const name = (a?.categories?.name || '').trim()
+  if (slug === 'poetry' || /কবিতা|poem|poetry/i.test(name)) return true
+  if (slug === 'student-writing' || slug === 'literature') {
+    const raw = (a?.content || '').replace(/<[^>]+>/g, '\n').replace(/\r\n/g, '\n')
+    const lines = raw.split('\n').map((s: string) => s.trim()).filter(Boolean)
+    if (lines.length >= 4) {
+      const avg = lines.reduce((sum: number, l: string) => sum + l.length, 0) / lines.length
+      const max = Math.max(...lines.map((l: string) => l.length))
+      if (avg <= 72 && max <= 130) return true
+    }
+  }
+  return false
+}
+
 export function Article() {
   const { slug } = useParams()
   const aUrl = '/journal/' + encodeURIComponent(slug || '')
@@ -234,9 +250,12 @@ export function Article() {
   const relUrl = a ? `/journal?limit=3&cat=${a.category_id || ''}&exclude=${a.id}` : ''
   const rel = useQ(() => a ? api(relUrl) : [], [a?.id], relUrl || undefined)
   if (a === undefined) return <Sk />; if (!a) return <NotFound />
-  const badge = a.categories?.name ? `সংবাদ • ${a.categories.name}` : 'সংবাদ'
+  const poem = isPoemPost(a)
+  const badge = poem
+    ? (a.categories?.name && a.categories.name !== 'কবিতা' ? `কবিতা • ${a.categories.name}` : 'কবিতা')
+    : (a.categories?.name ? `সংবাদ • ${a.categories.name}` : 'সংবাদ')
   return <EditorialSheet
-    breadcrumb={<><Link to="/">প্রচ্ছদ</Link> / <Link to="/news">সাম্প্রতিক সংবাদ</Link>{a.categories?.name && <> / {a.categories.name}</>}</>}
+    breadcrumb={<><Link to="/">প্রচ্ছদ</Link> / {poem ? <Link to="/writings">লেখালেখি ও কবিতা</Link> : <Link to="/news">সাম্প্রতিক সংবাদ</Link>}{a.categories?.name && <> / {a.categories.name}</>}</>}
     badge={badge}
     dateText={dt(a.published_at)}
     headline={a.title}
@@ -244,13 +263,13 @@ export function Article() {
     byline={a.byline}
     body={a.content || ''}
     image={a.cover_image}
-    captionTitle={a.categories?.name || 'সংবাদ'}
+    captionTitle={a.categories?.name || (poem ? 'কবিতা' : 'সংবাদ')}
     captionSub={a.photo_credit}
     captionMeta={dt(a.published_at)}
     tags={a.tags}
-    isPoem={a.categories?.slug === 'poetry' || a.categories?.name?.trim() === 'কবিতা'}
+    isPoem={poem}
     fileSlug={a.slug || 'cpi-htc-news'}
-    footerLabel={a.categories?.name || 'সংবাদ'}
+    footerLabel={poem ? 'কবিতা' : (a.categories?.name || 'সংবাদ')}
   >
     {!!a.journal_people?.filter((x: any) => x.people).length && <p className="mt-8 pt-3 border-t border-line">এই সংবাদে যাঁরা: {a.journal_people.filter((x: any) => x.people).map((x: any) => <Link key={x.people.slug} className="text-red mr-3" to={L('/people', x.people.slug)}>{x.people.name}</Link>)}</p>}
     {!!rel?.length && <><H t="আরও সংবাদ" /><Grid c="md:grid-cols-3">{rel.map((e: any) => <JCard key={e.id} e={e} />)}</Grid></>}
