@@ -159,11 +159,11 @@ api.get('/journal', wrap(async (req, res) => {
 }))
 api.get('/journal/:slug', wrap(async (req, res) => {
     const [d, cm] = await Promise.all([
-        Journal.findOne({ ...PJ, slug: req.params.slug }).populate({ path: 'people', match: PV, select: 'name slug' }).lean(),
+        Journal.findOne({ ...PJ, slug: req.params.slug }).populate({ path: 'people', match: PV, select: 'name slug profile_image' }).lean(),
         cmap()
     ])
     if (!d) return res.status(404).end()
-    res.json({ ...jOut(d, cm), journal_people: (d.people || []).filter(Boolean).map(p => ({ people: { name: p.name, slug: p.slug } })) })
+    res.json({ ...jOut(d, cm), journal_people: (d.people || []).filter(Boolean).map(p => ({ people: { name: p.name, slug: p.slug, profile_image: p.profile_image } })) })
 }))
 api.get('/people', wrap(async (req, res) => {
     const q = Q(req, 'q'), rel = Q(req, 'rel'), skill = Q(req, 'skill'), skilled = Q(req, 'skilled'), f = { ...PV }

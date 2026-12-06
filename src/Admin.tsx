@@ -9,7 +9,7 @@ const GRP = [['executive', 'কার্যনির্বাহী কমিট
 const C: any = {
   journal_entries: {
     l: 'সংবাদ ও পোস্ট', title: 'title', link: 'journal_people', k: 'journal_entry_id', blank: { visibility: 'public', status: 'published' }, f: [
-      { k: 'title', l: 'শিরোনাম', t: 'text' }, { k: 'byline', l: 'প্রতিবেদক / লেখক / শিক্ষার্থীর নাম (ঐচ্ছিক)', t: 'text' }, { k: 'excerpt', l: 'বাম কলামের সবুজ উদ্ধৃতি / সারাংশ', t: 'area' }, { k: 'content', l: 'মূল লেখা (পত্রিকার কলাম আকারে সাজানো হবে)', t: 'html' }, { k: 'cover_image', l: 'প্রচ্ছদ ছবি (PNG বা ছবি)', t: 'img', accept: 'image/png,image/*' },
+      { k: 'title', l: 'শিরোনাম', t: 'text' }, { k: 'byline', l: 'প্রতিবেদক / লেখক / শিক্ষার্থীর নাম (ঐচ্ছিক)', t: 'text' }, { k: 'excerpt', l: 'বাম কলামের সবুজ উদ্ধৃতি / সারাংশ', t: 'area' }, { k: 'content', l: 'মূল লেখা (পত্রিকার কলাম আকারে সাজানো হবে)', t: 'html' }, { k: 'cover_image', l: 'প্রচ্ছদ ছবি — পূর্ণ প্রস্থ (PNG বা ছবি)', t: 'img', accept: 'image/png,image/*' }, { k: 'author_image', l: 'লেখক / কবির ছবি (নিচে দেখানো হবে — ঐচ্ছিক)', t: 'img', accept: 'image/png,image/*' },
       { k: 'photo_credit', l: 'ছবির সৌজন্য / ক্যাপশন (ঐচ্ছিক)', t: 'text' }, { k: 'category_id', l: 'বিভাগ', t: 'sel' }, { k: 'tags', l: 'ট্যাগ / দক্ষতা / বিষয় (কমা দিয়ে লিখুন — ঐচ্ছিক)', t: 'tags' }, { k: 'published_at', l: 'প্রকাশের তারিখ', t: 'date' }, { k: 'visibility', l: 'দৃশ্যমানতা', t: 'sel', o: VIS }, { k: 'status', l: 'অবস্থা', t: 'sel', o: ST }]
   },
   people: {

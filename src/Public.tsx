@@ -263,6 +263,7 @@ export function Article() {
     byline={a.byline}
     body={a.content || ''}
     image={a.cover_image}
+    authorImage={a.author_image || a.journal_people?.find((x: any) => x.people?.profile_image)?.people?.profile_image}
     captionTitle={a.categories?.name || (poem ? 'কবিতা' : 'সংবাদ')}
     captionSub={a.photo_credit}
     captionMeta={dt(a.published_at)}
@@ -305,7 +306,7 @@ function splitBodySegments(rawBody: string, autoInline: boolean) {
 }
 
 function BroadsheetCard({
-  sheetRef, desktop, badge, dateText, headline, subtitle, quote, byline, rawBody, image,
+  sheetRef, desktop, badge, dateText, headline, subtitle, quote, byline, rawBody, image, authorImage,
   captionTitle, captionSub, captionMeta, footerLabel, tags, isPoem
 }: any) {
   const [site, setSite] = useState<any>(() => readSiteCache())
@@ -340,40 +341,76 @@ function BroadsheetCard({
   )
 
   if (isPoem) {
-    return <div ref={sheetRef} className={'bg-[#fdfcf8] border-2 border-ink text-[#1a1a1a] shadow-sm overflow-hidden ' + (desktop ? 'w-[1120px]' : '')}>
+    const authorLabel = byline || SITE_NAME
+    const authorInitial = authorLabel.trim().charAt(0) || 'ক'
+    return <div ref={sheetRef} className={'bg-white border-2 border-ink text-[#111827] shadow-sm overflow-hidden ' + (desktop ? 'w-[1120px]' : '')}>
       {masthead}
-      <div className={'border-b border-line bg-[#f6f4ec] flex flex-wrap items-center justify-between gap-2 ' + (desktop ? 'px-8' : 'px-4 sm:px-5 md:px-8')}>
+      <div className={'border-b border-[#d9e5dd] bg-[#eef5f0] flex flex-wrap items-center justify-between gap-2 ' + (desktop ? 'px-8' : 'px-4 sm:px-5 md:px-8')}>
         <span className={'inline-block bg-red text-white font-bold px-3 py-1 ' + (desktop ? 'text-sm' : 'text-xs md:text-sm')}>{badge}</span>
-        {dateText && <span className="text-xs text-mute py-1">{dateText}</span>}
+        {dateText && <span className="text-xs text-[#3b5242] font-medium py-1">{dateText}</span>}
       </div>
-      <div className={desktop ? 'px-16 py-10' : 'px-5 sm:px-10 md:px-16 py-8 md:py-10'}>
-        <div className="max-w-2xl mx-auto border border-[#d6d3c7] bg-white/85 px-6 sm:px-12 py-8 sm:py-12 shadow-sm">
-          <div className="text-center">
-            <h1 className={(desktop ? 'text-4xl' : 'text-2xl sm:text-3xl md:text-4xl') + ' font-bold leading-snug text-[#111]'}>{headline}</h1>
-            {subtitle && <p className="text-sm text-mute mt-1.5">{subtitle}</p>}
-            {byline && <p className="mt-2.5 text-base font-medium text-red">— {byline}</p>}
-            <div className="flex items-center justify-center gap-3 my-5">
-              <span className="w-12 border-t border-red/50" />
-              <span className="text-red text-sm select-none">❦</span>
-              <span className="w-12 border-t border-red/50" />
+
+      <div className={desktop ? 'px-8 py-7 bg-gradient-to-b from-[#f6faf7] via-white to-white' : 'px-4 sm:px-5 md:px-8 py-6 md:py-7 bg-gradient-to-b from-[#f6faf7] via-white to-white'}>
+        <div className="border-b-2 border-[#0D5D20]/20 pb-5 mb-6 text-left">
+          <h1 className={(desktop ? 'text-4xl' : 'text-2xl sm:text-3xl md:text-4xl') + ' font-bold leading-snug text-[#0f1c14]'}>{headline}</h1>
+          {subtitle && <p className="text-sm text-mute mt-1">{subtitle}</p>}
+          {byline && <p className="text-sm sm:text-base font-semibold text-[#3b5242] mt-2">কলমে: <strong className="text-[#0D5D20]">{byline}</strong></p>}
+          <div className="w-16 border-t-2 border-red my-3" />
+          {quote && <p className="mt-3 text-[#1f3b28] bg-[#f1f7f3] border-l-4 border-[#0D5D20] px-4 py-2.5 text-sm sm:text-base leading-relaxed">{quote}</p>}
+        </div>
+
+        {image && (
+          <figure className="mb-6">
+            <div className="w-full border border-[#cfe0d5] bg-white p-1.5 shadow-sm overflow-hidden">
+              <img
+                src={image}
+                decoding="async"
+                alt={headline}
+                className={'w-full block ' + (desktop ? 'max-h-[360px] ' : 'max-h-[220px] sm:max-h-[300px] md:max-h-[360px] ') + (/\.png(\?|$)/i.test(image) ? 'object-contain bg-[#f8fbf9]' : 'object-cover object-center')}
+              />
             </div>
-            {quote && <p className="text-sm sm:text-base italic text-[#0D5D20] max-w-lg mx-auto mb-6 leading-relaxed">{quote}</p>}
-          </div>
+            {captionSub && (
+              <figcaption className="text-xs text-[#4b6352] mt-1.5 text-left">ছবি: {captionSub}</figcaption>
+            )}
+          </figure>
+        )}
 
-          {image && <figure className="mb-7 max-w-lg mx-auto">
-            <img src={image} decoding="async" alt={headline} className={'w-full border border-line ' + (desktop ? 'max-h-[360px] ' : 'max-h-[240px] sm:max-h-[340px] ') + (/\.png(\?|$)/i.test(image) ? 'object-contain' : 'object-cover object-top')} />
-            {captionSub && <figcaption className="text-xs text-mute text-center mt-1.5">{captionSub}</figcaption>}
-          </figure>}
-
-          {!!segments.length && <div className="flex justify-center">
-            <div className="poem-sheet prose-bn max-w-full text-left inline-block">
+        {!!segments.length && (
+          <div className="bg-[#fafcfa] border border-[#e3ede6] p-5 sm:p-7">
+            <div className={'poem-sheet poem-cols prose-bn text-left ' + (desktop ? 'columns-2 gap-12' : 'columns-1 sm:columns-2 gap-8 md:gap-12')}>
               {segments.map((seg, i) => seg ? <div key={i} dangerouslySetInnerHTML={{ __html: renderRichText(seg, { preserveLineBreaks: true }) }} /> : null)}
             </div>
-          </div>}
+          </div>
+        )}
 
-          {!!tags?.length && <div className="flex flex-wrap justify-center gap-1.5 mt-8 pt-4 border-t border-line">{tags.map((t: string) => <span key={t} className="text-xs bg-off border border-line px-2.5 py-0.5 text-ink">{t}</span>)}</div>}
+        <div className="mt-6 bg-gradient-to-r from-[#f2f8f4] via-[#f8fbf9] to-white border border-[#cfe0d5] border-l-4 border-l-[#0D5D20] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+            {authorImage ? (
+              <img
+                src={authorImage}
+                decoding="async"
+                alt={authorLabel}
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover object-top border-2 border-[#0D5D20] bg-white shadow-sm shrink-0"
+              />
+            ) : (
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#0D5D20] text-white font-bold text-lg sm:text-xl flex items-center justify-center shadow-sm shrink-0">
+                {authorInitial}
+              </div>
+            )}
+            <div className="min-w-0 text-left">
+              <p className="text-[11px] font-bold tracking-wider text-[#0D5D20] uppercase">কবি ও লেখক পরিচিতি</p>
+              <p className="text-base sm:text-lg font-bold text-[#0f1c14] leading-snug">{authorLabel}</p>
+              {dateText && <p className="text-xs text-[#4b6352] mt-0.5">প্রকাশকাল: {dateText}</p>}
+            </div>
+          </div>
+          {!!tags?.length && (
+            <div className="flex flex-wrap gap-1.5">
+              {tags.map((t: string) => <span key={t} className="bg-white border border-[#cde0d3] px-2.5 py-0.5 text-xs text-[#0D5D20] font-medium">{t}</span>)}
+            </div>
+          )}
         </div>
       </div>
+
       {sheetFooter}
     </div>
   }
@@ -415,6 +452,15 @@ function BroadsheetCard({
             </Fragment>
           ))}
         </div>}
+        {authorImage && (
+          <div className="mt-5 pt-4 border-t border-line flex items-center gap-3.5">
+            <img src={authorImage} decoding="async" alt={byline || SITE_NAME} className="w-12 h-12 rounded-full object-cover object-top border border-[#0D5D20] shrink-0" />
+            <div>
+              <p className="text-[11px] font-bold text-[#0D5D20]">প্রতিবেদক / লেখক</p>
+              <p className="text-sm font-bold text-[#111]">{byline || SITE_NAME}</p>
+            </div>
+          </div>
+        )}
       </div>
     </div>
 
@@ -444,7 +490,7 @@ function triggerBlobDownload(blob: Blob, filename: string) {
 }
 
 function EditorialSheet({
-  breadcrumb, badge, dateText, headline, subtitle, quote, byline, body, image,
+  breadcrumb, badge, dateText, headline, subtitle, quote, byline, body, image, authorImage,
   captionTitle, captionSub, captionMeta, fileSlug, footerLabel, tags, isPoem, children
 }: any) {
   const sheetRef = useRef<HTMLDivElement>(null)
@@ -497,7 +543,7 @@ function EditorialSheet({
     return () => { cancelled = true }
   }, [dl])
 
-  const cardProps = { badge, dateText, headline, subtitle, quote, byline, rawBody: body || '', image, captionTitle, captionSub, captionMeta, footerLabel, tags, isPoem }
+  const cardProps = { badge, dateText, headline, subtitle, quote, byline, rawBody: body || '', image, authorImage, captionTitle, captionSub, captionMeta, footerLabel, tags, isPoem }
   return <article className="py-6">
     <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
       <nav className="text-sm text-mute">{breadcrumb}</nav>

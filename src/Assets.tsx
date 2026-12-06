@@ -11,6 +11,7 @@ type CertDesign = 'guilloche' | 'classic-border' | 'geometric' | 'side-geometric
 type TestiDesign = 'quote-card' | 'geometric' | 'academic-endorsement' | 'letter'
 type NoticeDesign = 'club-pad' | 'geometric' | 'urgent-banner' | 'official'
 type SealIcon = 'award' | 'trophy' | 'medal' | 'badge-check' | 'diploma'
+type QrPosition = 'auto' | 'middle' | 'side'
 
 type AssetState = {
   category: AssetCategory
@@ -51,6 +52,7 @@ type AssetState = {
   signer1Role: string
   signer2Name: string
   signer2Role: string
+  qrPosition: QrPosition
   bottomTag: string
   bottomHandles: string
 }
@@ -326,7 +328,7 @@ function drawQrMatrix(ctx: CanvasRenderingContext2D, payload: string, x: number,
     const cells = qr.modules.size
     const cell = size / cells
     const pad = 7 * k
-    const labelH = label ? 20 * k : 0
+    const labelH = label ? 16 * k : 0
     ctx.save()
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(x - pad, y - pad, size + pad * 2, size + pad * 2 + labelH)
@@ -351,6 +353,80 @@ function drawQrMatrix(ctx: CanvasRenderingContext2D, payload: string, x: number,
     }
     ctx.restore()
   } catch { }
+}
+
+function drawCertFooter(
+  ctx: CanvasRenderingContext2D,
+  st: AssetState,
+  sig1Img: HTMLImageElement | null,
+  sig2Img: HTMLImageElement | null,
+  certId: string,
+  leftX: number,
+  rightEdge: number,
+  centerX: number,
+  footY: number,
+  sigW: number,
+  sigGap: number,
+  qrSize: number,
+  k: number
+) {
+  const hasSig1 = Boolean((sig1Img && sig1Img.naturalWidth > 0) || st.signer1Name.trim() || st.signer1Role.trim())
+  const hasSig2 = Boolean((sig2Img && sig2Img.naturalWidth > 0) || st.signer2Name.trim() || st.signer2Role.trim())
+  const sigs = [
+    hasSig1 ? { img: sig1Img, name: st.signer1Name, role: st.signer1Role } : null,
+    hasSig2 ? { img: sig2Img, name: st.signer2Name, role: st.signer2Role } : null,
+  ].filter(Boolean) as Array<{ img: HTMLImageElement | null; name: string; role: string }>
+
+  // Left: Date & Certificate Number (clean text without top border, bottom-aligned with signatures & QR)
+  const dateLabel = st.dateText.trim() ? `তারিখ: ${st.dateText.trim()}` : ''
+  const idLabel = `সনদ নং: ${certId}`
+  ctx.save()
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'top'
+  ctx.fillStyle = '#000000'
+  ctx.font = FONT(700, 20 * k)
+  const wDate = dateLabel ? ctx.measureText(dateLabel).width : 0
+  ctx.font = FONT(500, 18 * k)
+  const wId = ctx.measureText(idLabel).width
+  const metaW = Math.max(wDate, wId, 190 * k)
+
+  if (dateLabel) {
+    ctx.font = FONT(700, 20 * k)
+    ctx.fillText(dateLabel, leftX, footY + 119.35 * k)
+    ctx.font = FONT(500, 18 * k)
+    ctx.fillText(idLabel, leftX, footY + 149.35 * k)
+  } else {
+    ctx.font = FONT(700, 18 * k)
+    ctx.fillText(idLabel, leftX, footY + 149.35 * k)
+  }
+  ctx.restore()
+
+  // QR Code: Auto (middle when signatures exist, right side otherwise), or explicit Middle / Side
+  const qrBoxSize = Math.max(qrSize, 122 * k)
+  const mode = st.qrPosition || 'auto'
+  const qrOnRight = mode === 'side' || (mode === 'auto' && sigs.length === 0)
+  const qrX = qrOnRight ? rightEdge - qrBoxSize - 8 * k : centerX - qrBoxSize / 2
+  // Outer QR frame bottom = qrY + qrBoxSize + 23*k -> align flush with bottom text baseline (footY + 167.35*k)
+  const qrY = footY + 144.35 * k - qrBoxSize
+  drawQrMatrix(ctx, getCertVerifyUrl(certId), qrX, qrY, qrBoxSize, '#000000', k)
+
+  // Right: Active Signature(s) cleanly positioned without colliding with QR or left metadata
+  if (sigs.length === 1) {
+    const sigRight = qrOnRight ? qrX - 36 * k : rightEdge
+    const w1 = Math.min(sigW, 300 * k)
+    drawSignature(ctx, sigs[0].img, sigRight - w1, footY, w1, 155 * k, sigs[0].name, sigs[0].role, '#000000', 'center', k)
+  } else if (sigs.length === 2) {
+    const sigRight = qrOnRight ? qrX - 34 * k : rightEdge
+    const availW = qrOnRight
+      ? sigRight - (leftX + metaW + 44 * k)
+      : rightEdge - (qrX + qrBoxSize + 38 * k)
+    const gap = Math.min(sigGap, Math.max(24 * k, availW * 0.06))
+    const slotW = Math.min(sigW, 275 * k, Math.max(185 * k, (availW - gap) / 2))
+    const sx2 = sigRight - slotW
+    const sx1 = sx2 - gap - slotW
+    drawSignature(ctx, sigs[0].img, sx1, footY, slotW, 155 * k, sigs[0].name, sigs[0].role, '#000000', 'center', k)
+    drawSignature(ctx, sigs[1].img, sx2, footY, slotW, 155 * k, sigs[1].name, sigs[1].role, '#000000', 'center', k)
+  }
 }
 
 function drawScallopSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, label: string, color: string, ribbon: boolean, k: number) {
@@ -577,7 +653,6 @@ function renderAsset(
   // ==================== CERTIFICATES ====================
   if (st.category === 'certificate') {
     const certId = getEffectiveCertId(st.issueId, st.recipientName, st.courseTitle)
-    const verifyUrl = getCertVerifyUrl(certId)
 
     if (st.certDesign === 'guilloche') {
       const k = w / 1754
@@ -615,20 +690,11 @@ function renderAsset(
       ctx.fillStyle = '#000000'; ctx.font = FONT(700, 92 * k)
       ctx.fillText(st.recipientName, 138 * k, 456 * k)
       ctx.fillStyle = '#000000'; ctx.font = FONT(700, 38 * k)
-      const gCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 140 * k, 610 * k, w - 580 * k, 46 * k, 'left') + 20 * k : 0
+      const gCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 140 * k, 610 * k, w - 280 * k, 46 * k, 'left') + 20 * k : 0
       ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
-      drawWrappedText(ctx, st.description, 140 * k, 610 * k + gCourseH, w - 580 * k, 44 * k, 'left')
+      drawWrappedText(ctx, st.description, 140 * k, 610 * k + gCourseH, w - 280 * k, 44 * k, 'left')
 
-      drawSignature(ctx, sig1Img, 140 * k, h - 275 * k, 310 * k, 165 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
-      drawSignature(ctx, sig2Img, 530 * k, h - 275 * k, 310 * k, 165 * k, st.signer2Name, st.signer2Role, '#000000', 'center', k)
-
-      drawQrMatrix(ctx, verifyUrl, w - 266 * k, h - 344 * k, 124 * k, '#000000', k)
-      ctx.save()
-      ctx.textAlign = 'right'; ctx.textBaseline = 'top'
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 19 * k)
-      ctx.fillText(`DATE: ${st.dateText}`, w - 134 * k, h - 188 * k)
-      ctx.fillText(`ID: ${certId}`, w - 134 * k, h - 158 * k)
-      ctx.restore()
+      drawCertFooter(ctx, st, sig1Img, sig2Img, certId, 140 * k, w - 140 * k, w / 2, h - 295 * k, 275 * k, 36 * k, 118 * k, k)
       ctx.restore()
       return
     }
@@ -680,14 +746,8 @@ function renderAsset(
       ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
       drawWrappedText(ctx, st.description, w / 2, 610 * k + cCourseH, w - 420 * k, 44 * k, 'center')
 
-      drawSignature(ctx, sig1Img, 156 * k, h - 295 * k, 280 * k, 155 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
-      drawScallopSeal(ctx, w / 2 - 40 * k, h - 220 * k, 100 * k, st.sealText || 'BEST AWARD', st.themeColor, false, k)
-      drawSignature(ctx, sig2Img, w - 635 * k, h - 295 * k, 280 * k, 155 * k, st.signer2Name, st.signer2Role, '#000000', 'center', k)
-
-      drawQrMatrix(ctx, verifyUrl, w - 260 * k, h - 296 * k, 120 * k, '#000000', k)
-
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 20 * k); ctx.textAlign = 'center'
-      ctx.fillText(`তারিখ: ${st.dateText}   |   সনদ নং: ${certId}`, w / 2 - 40 * k, h - 108 * k)
+      drawScallopSeal(ctx, w - 240 * k, 232 * k, 96 * k, st.sealText || 'BEST AWARD', st.themeColor, true, k)
+      drawCertFooter(ctx, st, sig1Img, sig2Img, certId, 146 * k, w - 146 * k, w / 2, h - 320 * k, 270 * k, 36 * k, 118 * k, k)
       ctx.restore()
       return
     }
@@ -713,14 +773,7 @@ function renderAsset(
       ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
       drawWrappedText(ctx, st.description, 132 * k, 596 * k + geoCourseH, w - 340 * k, 44 * k, 'left')
 
-      const footY = h - 295 * k
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 24 * k); ctx.fillText(st.dateText, 132 * k, footY + 70 * k)
-      ctx.strokeStyle = '#000000'; ctx.lineWidth = 2 * k
-      ctx.beginPath(); ctx.moveTo(132 * k, footY + 106 * k); ctx.lineTo(380 * k, footY + 106 * k); ctx.stroke()
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 19 * k); ctx.fillText(`DATE   |   ID: ${certId}`, 132 * k, footY + 118 * k)
-
-      drawSignature(ctx, sig1Img, w - 610 * k, footY, 290 * k, 145 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
-      drawQrMatrix(ctx, verifyUrl, w - 258 * k, footY - 2 * k, 122 * k, '#000000', k)
+      drawCertFooter(ctx, st, sig1Img, sig2Img, certId, 132 * k, w - 132 * k, w / 2, h - 335 * k, 275 * k, 36 * k, 118 * k, k)
       ctx.restore()
       drawGeometricBottomStrip(ctx, w, h, 112 * k, st)
       return
@@ -750,14 +803,7 @@ function renderAsset(
       ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
       drawWrappedText(ctx, st.description, sx + 2 * k, 602 * k + sideCourseH, w - sx - 160 * k, 44 * k, 'left')
 
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 24 * k); ctx.fillText(st.dateText, sx + 2 * k, h - 210 * k)
-      ctx.strokeStyle = '#000000'; ctx.lineWidth = 2 * k
-      ctx.beginPath(); ctx.moveTo(sx + 2 * k, h - 172 * k); ctx.lineTo(sx + 260 * k, h - 172 * k); ctx.stroke()
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 19 * k); ctx.fillText('DATE', sx + 2 * k, h - 160 * k)
-      ctx.fillText(`ID: ${certId}`, sx + 2 * k, h - 132 * k)
-
-      drawSignature(ctx, sig1Img, w - 610 * k, h - 290 * k, 290 * k, 150 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
-      drawQrMatrix(ctx, verifyUrl, w - 258 * k, h - 282 * k, 122 * k, '#000000', k)
+      drawCertFooter(ctx, st, sig1Img, sig2Img, certId, sx, w - 115 * k, patW + (w - patW) / 2, h - 295 * k, 255 * k, 30 * k, 118 * k, k)
       ctx.restore()
       return
     }
@@ -796,16 +842,11 @@ function renderAsset(
 
     ctx.fillStyle = '#000000'; ctx.font = FONT(700, 88 * k); ctx.fillText(st.recipientName, 136 * k, 446 * k)
     ctx.fillStyle = '#000000'; ctx.font = FONT(700, 36 * k)
-    const tcCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 136 * k, 586 * k, w - 500 * k, 46 * k, 'left') + 20 * k : 0
+    const tcCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 136 * k, 586 * k, w - 280 * k, 46 * k, 'left') + 20 * k : 0
     ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
-    drawWrappedText(ctx, st.description, 136 * k, 586 * k + tcCourseH, w - 500 * k, 44 * k, 'left')
+    drawWrappedText(ctx, st.description, 136 * k, 586 * k + tcCourseH, w - 280 * k, 44 * k, 'left')
 
-    drawSignature(ctx, sig1Img, 136 * k, h - 305 * k, 290 * k, 155 * k, st.signer1Name, st.signer1Role, '#000000', 'center', k)
-    drawSignature(ctx, sig2Img, 486 * k, h - 305 * k, 290 * k, 155 * k, st.signer2Name, st.signer2Role, '#000000', 'center', k)
-
-    drawQrMatrix(ctx, verifyUrl, w - 266 * k, h - 336 * k, 124 * k, '#000000', k)
-    ctx.fillStyle = '#000000'; ctx.textAlign = 'right'; ctx.font = FONT(700, 19 * k)
-    ctx.fillText(`তারিখ: ${st.dateText}  •  ID: ${certId}`, w - 136 * k, h - 166 * k)
+    drawCertFooter(ctx, st, sig1Img, sig2Img, certId, 136 * k, w - 136 * k, w / 2, h - 310 * k, 275 * k, 36 * k, 118 * k, k)
     ctx.restore()
     return
   }
@@ -1221,6 +1262,7 @@ export function Assets() {
     signer1Role: '',
     signer2Name: '',
     signer2Role: '',
+    qrPosition: 'auto',
     bottomTag: '',
     bottomHandles: '',
   })
@@ -1815,9 +1857,33 @@ export function Assets() {
               <label className="block text-xs"><span className="text-mute">আইডি / স্মারক নং (ঐচ্ছিক)</span><input className="inp mt-1 text-sm" value={st.issueId} onChange={e => set('issueId', e.target.value)} placeholder="যেমন: CPITHC-2026-01" /></label>
             </div>
             {st.category === 'certificate' && (
-              <div className="text-[11px] bg-off border border-line px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2">
-                <span>QR যাচাই আইডি: <strong className="text-[#0D5D20]">{activeCertId}</strong></span>
-                <Link to={`/verify/${encodeURIComponent(activeCertId)}`} target="_blank" className="text-red font-bold hover:underline">যাচাই পেজ দেখুন</Link>
+              <div className="space-y-2 pt-1">
+                <div className="border border-line p-2.5 bg-off space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-ink">QR কোডের অবস্থান (সেভ থাকবে)</span>
+                    <span className="text-[10px] text-mute">ডিফল্ট: স্বাক্ষর থাকলে মাঝখানে, নাহলে ডানে</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {([
+                      ['auto', 'স্বয়ংক্রিয়'],
+                      ['middle', 'মাঝখানে'],
+                      ['side', 'ডান পাশে'],
+                    ] as const).map(([val, label]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => set('qrPosition', val)}
+                        className={'py-1.5 px-2 text-xs font-bold border ' + ((st.qrPosition || 'auto') === val ? 'bg-[#0D5D20] text-white border-[#0D5D20]' : 'bg-white text-ink border-line hover:bg-off')}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="text-[11px] bg-off border border-line px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span>QR যাচাই আইডি: <strong className="text-[#0D5D20]">{activeCertId}</strong></span>
+                  <Link to={`/verify/${encodeURIComponent(activeCertId)}`} target="_blank" className="text-red font-bold hover:underline">যাচাই পেজ দেখুন</Link>
+                </div>
               </div>
             )}
             {st.category === 'testimonial' && st.testiDesign === 'quote-card' && (
