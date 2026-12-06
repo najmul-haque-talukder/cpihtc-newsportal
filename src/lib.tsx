@@ -149,7 +149,8 @@ const ICONS: Record<string, string> = {
     'feather': 'M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5zM16 8L2 22M17.5 15H9',
     'award': 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zm-3.8-1.1L7 22l5-3 5 3-1.2-8.1',
     'graduation': 'M22 10L12 5 2 10l10 5 10-5zM6 12.5v5.5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5.5M22 10v6',
-    'shield': 'M12 3l8 4v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V7z'
+    'shield': 'M12 3l8 4v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V7z',
+    'shield-check': 'M12 3l8 4v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V7z M9 12l2 2 4-4'
 }
 export const Fi = ({ n, c = '' }: { n: string; c?: string }) => (
     <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`fi inline-block shrink-0 ${c}`} aria-hidden="true">

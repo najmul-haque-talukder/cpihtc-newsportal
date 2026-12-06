@@ -689,7 +689,7 @@ function renderAsset(
 
       ctx.textBaseline = 'top'
       ctx.fillStyle = '#000000'; ctx.font = FONT(500, 26 * k)
-      ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', 140 * k, 396 * k)
+      ctx.fillText(st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', 140 * k, 396 * k)
       ctx.fillStyle = '#000000'; ctx.font = FONT(700, 92 * k)
       ctx.fillText(st.recipientName, 138 * k, 456 * k)
       ctx.fillStyle = '#000000'; ctx.font = FONT(700, 38 * k)
@@ -738,7 +738,7 @@ function renderAsset(
       ctx.fillText(st.docTitle || 'সনদপত্র', w / 2, 367 * k)
 
       ctx.textBaseline = 'top'
-      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 26 * k); ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', w / 2, 428 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 26 * k); ctx.fillText(st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', w / 2, 428 * k)
       ctx.fillStyle = '#000000'; ctx.font = FONT(700, 84 * k); ctx.fillText(st.recipientName, w / 2, 478 * k)
 
       ctx.strokeStyle = st.accentColor; ctx.lineWidth = 3 * k
@@ -766,7 +766,7 @@ function renderAsset(
       ctx.textAlign = 'left'; ctx.textBaseline = 'top'
       ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 92 * k); ctx.fillText(st.docTitle || 'সনদপত্র', 130 * k, 224 * k)
       ctx.fillStyle = '#000000'; ctx.font = FONT(700, 28 * k); ctx.fillText(st.docSubtitle || 'OF ACHIEVEMENT', 134 * k, 340 * k)
-      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 25 * k); ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', 134 * k, 388 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 25 * k); ctx.fillText(st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', 134 * k, 388 * k)
 
       drawScallopSeal(ctx, w - 290 * k, 290 * k, 126 * k, st.sealText || 'BEST AWARD', st.themeColor, true, k)
 
@@ -796,7 +796,7 @@ function renderAsset(
       ctx.textAlign = 'left'; ctx.textBaseline = 'top'
       ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 94 * k); ctx.fillText(st.docTitle || 'সনদপত্র', sx, 226 * k)
       ctx.fillStyle = '#000000'; ctx.font = FONT(700, 28 * k); ctx.fillText(st.docSubtitle || 'OF ACHIEVEMENT', sx + 4 * k, 344 * k)
-      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 25 * k); ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', sx + 4 * k, 392 * k)
+      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 25 * k); ctx.fillText(st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', sx + 4 * k, 392 * k)
 
       drawScallopSeal(ctx, w - 250 * k, 295 * k, 126 * k, st.sealText || 'BEST AWARD', st.themeColor, true, k)
 
@@ -841,7 +841,7 @@ function renderAsset(
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'
     ctx.fillStyle = '#000000'; ctx.font = FONT(700, 74 * k); ctx.fillText(st.docTitle || 'সনদপত্র', 136 * k, 268 * k)
     ctx.fillStyle = st.themeColor; ctx.fillRect(136 * k, 364 * k, 180 * k, 6 * k)
-    ctx.fillStyle = '#000000'; ctx.font = FONT(500, 26 * k); ctx.fillText(st.introLabel || 'THIS CERTIFICATE IS PRESENTED TO', 136 * k, 392 * k)
+    ctx.fillStyle = '#000000'; ctx.font = FONT(500, 26 * k); ctx.fillText(st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', 136 * k, 392 * k)
 
     ctx.fillStyle = '#000000'; ctx.font = FONT(700, 88 * k); ctx.fillText(st.recipientName, 136 * k, 446 * k)
     ctx.fillStyle = '#000000'; ctx.font = FONT(700, 36 * k)
@@ -1204,7 +1204,7 @@ function renderAsset(
 }
 
 const DEFAULT_TITLES: Record<AssetCategory, { docTitle: string; docSubtitle: string; introLabel: string; sealText: string }> = {
-  certificate: { docTitle: 'সনদপত্র', docSubtitle: 'OF ACHIEVEMENT', introLabel: 'THIS CERTIFICATE IS PRESENTED TO', sealText: 'BEST AWARD' },
+  certificate: { docTitle: 'সনদপত্র', docSubtitle: 'OF ACHIEVEMENT', introLabel: 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', sealText: 'BEST AWARD' },
   testimonial: { docTitle: 'প্রত্যয়নপত্র / TESTIMONIAL', docSubtitle: '', introLabel: '', sealText: 'VERIFIED' },
   notice: { docTitle: 'নোটিশ', docSubtitle: '', introLabel: '', sealText: 'OFFICIAL' },
 }
@@ -1270,7 +1270,10 @@ export function Assets() {
     bottomHandles: '',
   })
 
-  const [st, setSt] = useState<AssetState>(() => loadDraft(ASSETS_DRAFT_KEY, createDefaultState()))
+  const [st, setSt] = useState<AssetState>(() => {
+    const d = loadDraft(ASSETS_DRAFT_KEY, createDefaultState())
+    return d.introLabel === 'THIS CERTIFICATE IS PRESENTED TO' ? { ...d, introLabel: 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,' } : d
+  })
 
   const previewRef = useRef<HTMLCanvasElement>(null)
   const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null)

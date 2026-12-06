@@ -30,6 +30,7 @@ const nav = [
   ['/people', 'সদস্য ও ব্যক্তিত্ব', 'users'],
   ['/gallery', 'ছবির গ্যালারি', 'picture'],
   ['/about', 'আমাদের সম্পর্কে', 'info'],
+  ['/verify', 'সনদ যাচাই', 'shield-check'],
   ['/committee', 'কমিটি', 'shield']
 ]
 
@@ -124,7 +125,7 @@ function Layout() {
     </header>
     <main className="max-w-6xl mx-auto px-4 min-h-[60vh]"><Outlet /></main>
     <footer className="max-w-6xl mx-auto px-4 mt-16 py-6 border-t-2 border-ink text-sm text-mute flex flex-wrap justify-between gap-3">
-      <span>© {SITE_NAME} — সর্বস্বত্ব সংরক্ষিত</span><span className="flex flex-wrap gap-x-4 gap-y-2">{nav.map(([t, l]) => <Link key={t} to={t}>{l}</Link>)}<Link to="/verify">সনদ যাচাই</Link></span></footer>
+      <span>© {SITE_NAME} — সর্বস্বত্ব সংরক্ষিত</span><span className="flex flex-wrap gap-x-4 gap-y-2">{nav.map(([t, l]) => <Link key={t} to={t}>{l}</Link>)}</span></footer>
   </div>
 }
 export default function App() {
