@@ -11,7 +11,7 @@ type CertDesign = 'guilloche' | 'classic-border' | 'geometric' | 'side-geometric
 type TestiDesign = 'quote-card' | 'geometric' | 'academic-endorsement' | 'letter'
 type NoticeDesign = 'club-pad' | 'geometric' | 'urgent-banner' | 'official'
 type SealIcon = 'award' | 'trophy' | 'medal' | 'badge-check' | 'diploma'
-type QrPosition = 'auto' | 'middle' | 'side'
+type QrPosition = 'auto' | 'middle' | 'side' | 'off'
 
 type AssetState = {
   category: AssetCategory
@@ -401,14 +401,17 @@ function drawCertFooter(
   }
   ctx.restore()
 
-  // QR Code: Auto (middle when signatures exist, right side otherwise), or explicit Middle / Side
-  const qrBoxSize = Math.max(qrSize, 122 * k)
+  // QR Code: Auto (middle when signatures exist, right side otherwise), Middle, Side, or Off (skip)
   const mode = st.qrPosition || 'auto'
-  const qrOnRight = mode === 'side' || (mode === 'auto' && sigs.length === 0)
+  const showQr = mode !== 'off'
+  const qrBoxSize = Math.max(qrSize, 122 * k)
+  const qrOnRight = showQr && (mode === 'side' || (mode === 'auto' && sigs.length === 0))
   const qrX = qrOnRight ? rightEdge - qrBoxSize - 8 * k : centerX - qrBoxSize / 2
   // Outer QR frame bottom = qrY + qrBoxSize + 23*k -> align flush with bottom text baseline (footY + 167.35*k)
   const qrY = footY + 144.35 * k - qrBoxSize
-  drawQrMatrix(ctx, getCertVerifyUrl(certId), qrX, qrY, qrBoxSize, '#000000', k)
+  if (showQr) {
+    drawQrMatrix(ctx, getCertVerifyUrl(certId), qrX, qrY, qrBoxSize, '#000000', k)
+  }
 
   // Right: Active Signature(s) cleanly positioned without colliding with QR or left metadata
   if (sigs.length === 1) {
@@ -417,7 +420,7 @@ function drawCertFooter(
     drawSignature(ctx, sigs[0].img, sigRight - w1, footY, w1, 155 * k, sigs[0].name, sigs[0].role, '#000000', 'center', k)
   } else if (sigs.length === 2) {
     const sigRight = qrOnRight ? qrX - 34 * k : rightEdge
-    const availW = qrOnRight
+    const availW = (qrOnRight || !showQr)
       ? sigRight - (leftX + metaW + 44 * k)
       : rightEdge - (qrX + qrBoxSize + 38 * k)
     const gap = Math.min(sigGap, Math.max(24 * k, availW * 0.06))
@@ -1860,28 +1863,35 @@ export function Assets() {
               <div className="space-y-2 pt-1">
                 <div className="border border-line p-2.5 bg-off space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-ink">QR কোডের অবস্থান (সেভ থাকবে)</span>
-                    <span className="text-[10px] text-mute">ডিফল্ট: স্বাক্ষর থাকলে মাঝখানে, নাহলে ডানে</span>
+                    <span className="text-xs font-bold text-ink">QR কোড অপশন ও অবস্থান (সেভ থাকবে)</span>
+                    <span className="text-[10px] text-mute">চাইলে QR ব্যবহার বা বাদ দিন</span>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {([
                       ['auto', 'স্বয়ংক্রিয়'],
                       ['middle', 'মাঝখানে'],
                       ['side', 'ডান পাশে'],
-                    ] as const).map(([val, label]) => (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => set('qrPosition', val)}
-                        className={'py-1.5 px-2 text-xs font-bold border ' + ((st.qrPosition || 'auto') === val ? 'bg-[#0D5D20] text-white border-[#0D5D20]' : 'bg-white text-ink border-line hover:bg-off')}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                      ['off', 'QR বাদ দিন'],
+                    ] as const).map(([val, label]) => {
+                      const active = (st.qrPosition || 'auto') === val
+                      const cls = active
+                        ? (val === 'off' ? 'bg-red text-white border-red' : 'bg-[#0D5D20] text-white border-[#0D5D20]')
+                        : 'bg-white text-ink border-line hover:bg-off'
+                      return (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => set('qrPosition', val)}
+                          className={'py-1.5 px-2 text-xs font-bold border ' + cls}
+                        >
+                          {label}
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
                 <div className="text-[11px] bg-off border border-line px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2">
-                  <span>QR যাচাই আইডি: <strong className="text-[#0D5D20]">{activeCertId}</strong></span>
+                  <span>{(st.qrPosition || 'auto') === 'off' ? 'সনদ নং (QR বন্ধ)' : 'QR যাচাই আইডি'}: <strong className="text-[#0D5D20]">{activeCertId}</strong></span>
                   <Link to={`/verify/${encodeURIComponent(activeCertId)}`} target="_blank" className="text-red font-bold hover:underline">যাচাই পেজ দেখুন</Link>
                 </div>
               </div>
