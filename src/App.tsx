@@ -103,11 +103,11 @@ function Layout() {
             ) : (
               <Link to="/" className="inline-flex items-center gap-3 sm:gap-4 leading-none max-w-full">
                 <img src={site.logo} alt="" fetchPriority="high" decoding="async" className="block h-12 sm:h-16 md:h-20 w-auto max-w-[110px] sm:max-w-[140px] object-contain shrink-0" />
-                <h1 className="text-2xl sm:text-3xl md:text-[34px] font-bold text-red leading-[1.42]">{SITE_NAME}</h1>
+                <h1 className="text-2xl sm:text-3xl md:text-[34px] font-bold text-red !leading-[1.55]">{SITE_NAME}</h1>
               </Link>
             )
           ) : (
-            <Link to="/" className="block leading-none"><h1 className="text-2xl sm:text-3xl md:text-[34px] font-bold text-red leading-[1.42]">{SITE_NAME}</h1></Link>
+            <Link to="/" className="block leading-none"><h1 className="text-2xl sm:text-3xl md:text-[34px] font-bold text-red !leading-[1.55]">{SITE_NAME}</h1></Link>
           )}
           <p className="text-mute leading-snug text-xs sm:text-sm md:text-base mt-2.5 sm:mt-3">{site?.subheading || SITE_TAGLINE}</p>
         </div>

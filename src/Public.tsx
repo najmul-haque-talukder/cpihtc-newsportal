@@ -16,18 +16,18 @@ function FadeImg({ s, c = '', alt = '', eager = false }: any) {
 const Img = ({ s, c = '', alt = '', eager = false }: any) => s ? <FadeImg s={s} c={c} alt={alt} eager={eager} /> : <div className={'bg-off border border-line grid place-items-center text-mute ' + c}><span className="flex flex-col items-center gap-1"><Fi n="picture" c="text-2xl" /><span>ছবি নেই</span></span></div>
 const Sk = () => <div className="space-y-4 py-8"><div className="shimmer h-7 w-2/3" /><div className="shimmer h-52 w-full" /><div className="grid grid-cols-3 gap-4"><div className="shimmer h-4" /><div className="shimmer h-4" /><div className="shimmer h-4" /></div></div>
 const Empty = ({ m }: any) => <p className="py-16 text-center text-mute">{m}</p>
-const H = ({ t, to }: any) => <div className="flex items-end justify-between border-t-2 border-ink mt-10 mb-4 pt-2"><h2 className="text-2xl font-bold leading-[1.45] border-b-2 border-red">{t}</h2>{to && <Link to={to} className="text-red text-sm inline-flex items-center gap-0.5">সব দেখুন<Fi n="angle-small-right" /></Link>}</div>
+const H = ({ t, to }: any) => <div className="flex items-end justify-between border-t-2 border-ink mt-10 mb-4 pt-2"><h2 className="text-2xl font-bold !leading-[1.58] border-b-2 border-red">{t}</h2>{to && <Link to={to} className="text-red text-sm inline-flex items-center gap-0.5">সব দেখুন<Fi n="angle-small-right" /></Link>}</div>
 const JCard = ({ e, big, noImg }: any) => <Link to={L('/news', e.slug)} onMouseEnter={() => prefetch('/journal/' + encodeURIComponent(e.slug))} onFocus={() => prefetch('/journal/' + encodeURIComponent(e.slug))} className="block group">{!noImg && <div className="overflow-hidden"><Img s={e.cover_image} alt={e.title} eager={big} c={big ? 'h-48 sm:h-auto sm:aspect-[16/9]' : 'h-40 sm:h-auto sm:aspect-[16/10]'} /></div>}
   <p className={'text-red text-sm ' + (noImg ? '' : 'mt-2')}>{e.categories?.name || 'সংবাদ'} <span className="text-mute">• {dt(e.published_at)}{e.byline ? ` • ${e.byline}` : ''}</span></p>
-  <h3 className={'font-bold group-hover:text-red ' + (big ? 'text-2xl sm:text-3xl md:text-4xl leading-[1.4]' : 'text-xl leading-[1.45]')}>{e.title}</h3><p className="text-mute line-clamp-3">{e.excerpt}</p>
+  <h3 className={'font-bold group-hover:text-red ' + (big ? 'text-2xl sm:text-3xl md:text-4xl !leading-[1.55]' : 'text-xl !leading-[1.58]')}>{e.title}</h3><p className="text-mute line-clamp-3">{e.excerpt}</p>
   {!!e.tags?.length && <div className="flex flex-wrap gap-1.5 mt-2">{e.tags.slice(0, 3).map((t: string) => <span key={t} className="text-[11px] bg-off border border-line px-2 py-0.5 text-ink">{t}</span>)}</div>}</Link>
 const PCard = ({ p }: any) => <Link to={L('/people', p.slug)} onMouseEnter={() => prefetch('/people/' + encodeURIComponent(p.slug))} onFocus={() => prefetch('/people/' + encodeURIComponent(p.slug))} className="block group"><div className="h-52 sm:h-auto sm:aspect-[4/5] overflow-hidden">{p.profile_image ? <img src={p.profile_image} loading="lazy" decoding="async" alt={p.name} className={'w-full h-full ' + (/\.png(\?|$)/i.test(p.profile_image) ? 'object-contain object-bottom' : 'object-cover object-top')} /> : <Img s={null} c="h-full" />}</div>
-  <h3 className="font-bold text-lg leading-[1.45] mt-2 group-hover:text-red">{p.name}</h3><p className="text-red text-sm">{p.relationship}{p.batch ? <span className="text-mute"> • {p.batch}</span> : p.first_met_date ? <span className="text-mute"> • {dt(p.first_met_date)}</span> : null}</p>
+  <h3 className="font-bold text-lg !leading-[1.58] mt-2 group-hover:text-red">{p.name}</h3><p className="text-red text-sm">{p.relationship}{p.batch ? <span className="text-mute"> • {p.batch}</span> : p.first_met_date ? <span className="text-mute"> • {dt(p.first_met_date)}</span> : null}</p>
   {p.achievement && <p className="text-xs font-medium text-ink line-clamp-1">{p.achievement}</p>}
   <p className="text-mute text-sm line-clamp-2">{p.introduction}</p>
   {!!p.skills?.length && <div className="flex flex-wrap gap-1 mt-1.5">{p.skills.slice(0, 3).map((s: string) => <span key={s} className="text-[11px] bg-off border border-line px-1.5 py-0.5 text-ink">{s}</span>)}</div>}</Link>
 const MCard = ({ m }: any) => <Link to={L('/gallery', m.slug)} onMouseEnter={() => prefetch('/memories/' + encodeURIComponent(m.slug))} onFocus={() => prefetch('/memories/' + encodeURIComponent(m.slug))} className="block group"><div className="overflow-hidden"><Img s={m.memory_gallery?.[0]?.image_url} alt={m.title} c="h-44 sm:h-auto sm:aspect-[4/3]" /></div>
-  <h3 className="font-bold text-lg leading-[1.45] mt-2 group-hover:text-red">{m.title}</h3><p className="text-mute text-sm">{dt(m.event_date)}</p></Link>
+  <h3 className="font-bold text-lg !leading-[1.58] mt-2 group-hover:text-red">{m.title}</h3><p className="text-mute text-sm">{dt(m.event_date)}</p></Link>
 const CCard = ({ c }: any) => {
   const card = <div className="border border-line bg-white p-3 flex flex-col h-full group">
     <div className="h-52 sm:h-auto sm:aspect-[4/5] overflow-hidden mb-3">
@@ -35,7 +35,7 @@ const CCard = ({ c }: any) => {
     </div>
     <div>
       <span className="inline-block bg-red text-white text-xs font-bold px-2 py-0.5 mb-1.5">{c.designation}</span>
-      <h3 className="font-bold text-lg leading-[1.45] group-hover:text-red">{c.name}</h3>
+      <h3 className="font-bold text-lg !leading-[1.58] group-hover:text-red">{c.name}</h3>
       {c.batch && <p className="text-xs text-mute mt-0.5">{c.batch}</p>}
       {c.bio && <p className="text-mute text-sm mt-1.5 line-clamp-2">{c.bio}</p>}
     </div>
@@ -75,7 +75,7 @@ export function Home() {
   const side = r.slice(0, 4)
   return <div>
     {f ? (side.length ? <section className="grid lg:grid-cols-3 gap-8 py-6"><div className="lg:col-span-2"><JCard e={f} big /></div>
-      <aside className="lg:border-l lg:border-line lg:pl-6"><div className="flex items-center justify-between border-b-2 border-red pb-1.5 mb-3"><h2 className="text-lg font-bold leading-[1.45] text-red">সাম্প্রতিক সংবাদ</h2><Link to="/news" className="text-xs text-red inline-flex items-center gap-0.5">সব দেখুন<Fi n="angle-small-right" /></Link></div><div className="divide-y divide-line">{side.map((e: any) => <div key={e.id} className="py-3 first:pt-0"><JCard e={e} noImg /></div>)}</div></aside></section>
+      <aside className="lg:border-l lg:border-line lg:pl-6"><div className="flex items-center justify-between border-b-2 border-red pb-1.5 mb-3"><h2 className="text-lg font-bold !leading-[1.55] text-red">সাম্প্রতিক সংবাদ</h2><Link to="/news" className="text-xs text-red inline-flex items-center gap-0.5">সব দেখুন<Fi n="angle-small-right" /></Link></div><div className="divide-y divide-line">{side.map((e: any) => <div key={e.id} className="py-3 first:pt-0"><JCard e={e} noImg /></div>)}</div></aside></section>
       : <section className="py-6"><JCard e={f} big /></section>)
       : <Empty m="এখনো কোনো সংবাদ প্রকাশিত হয়নি। প্রশাসক প্যানেল থেকে প্রথম সংবাদটি যোগ করুন।" />}
     {r.length > 4 && <><H t="আরও সাম্প্রতিক সংবাদ" to="/news" /><Grid c="md:grid-cols-3">{r.slice(4).map((e: any) => <JCard key={e.id} e={e} />)}</Grid></>}
@@ -95,7 +95,7 @@ export function Journal() {
   const y = new Date().getFullYear()
   const jUrl = `/journal?limit=${lim + 1}&q=${encodeURIComponent(q)}&cat=${cat}&year=${yr}`
   const rows = useQ(() => api(jUrl), [q, cat, yr, lim], jUrl)
-  return <div className="py-6"><h2 className="text-2xl sm:text-3xl md:text-4xl font-bold leading-[1.42] mb-4">সাম্প্রতিক সংবাদ</h2>
+  return <div className="py-6"><h2 className="text-2xl sm:text-3xl md:text-4xl font-bold !leading-[1.55] mb-4">সাম্প্রতিক সংবাদ</h2>
     <div className="grid md:grid-cols-3 gap-3 mb-6 pb-4 border-b border-line">
       <input className="inp" placeholder="শিরোনাম বা সংবাদে খুঁজুন…" aria-label="অনুসন্ধান" value={q} onChange={e => { setQ(e.target.value); setLim(9) }} />
       <select className="inp" aria-label="বিভাগ" value={cat} onChange={e => setCat(e.target.value)}><option value="">সব বিভাগ</option>{cats?.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
@@ -119,7 +119,7 @@ export function Writings() {
   const wUrl = `/journal?limit=${lim + 1}&catSlug=${encodeURIComponent(tab)}&q=${encodeURIComponent(q)}&year=${yr}`
   const rows = useQ(() => api(wUrl), [q, tab, yr, lim], wUrl)
   return <div className="py-6">
-    <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold leading-[1.42]">শিক্ষার্থীদের লেখালেখি ও কবিতা</h2>
+    <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold !leading-[1.55]">শিক্ষার্থীদের লেখালেখি ও কবিতা</h2>
     <p className="text-mute text-base sm:text-lg mb-4">শিক্ষার্থীদের কবিতা, গল্প, সাহিত্য, মতামত ও সৃজনশীল লেখা।</p>
     <div className="flex flex-wrap gap-1.5 sm:gap-2 mb-4">
       {WRITING_TABS.map(([slug, label]) => (
@@ -144,7 +144,7 @@ export function Talent() {
   const posts = useQ(() => api(jUrl), [q], jUrl)
   const allSkills = Array.from(new Set((people || []).flatMap((p: any) => p.skills || []))).slice(0, 12) as string[]
   return <div className="py-6">
-    <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold leading-[1.42]">ট্যালেন্ট ও দক্ষতা</h2>
+    <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold !leading-[1.55]">ট্যালেন্ট ও দক্ষতা</h2>
     <p className="text-mute text-base sm:text-lg mb-4">শিক্ষার্থীদের কারিগরি দক্ষতা, উদ্ভাবন, প্রজেক্ট, পুরস্কার ও সৃজনশীল প্রতিভার প্রদর্শনী।</p>
     <div className="mb-4 pb-4 border-b border-line space-y-3">
       <input className="inp max-w-xl" placeholder="নাম, দক্ষতা (যেমন: ওয়েব, রোবটিক্স, ডিজাইন) বা শিরোনামে খুঁজুন…" aria-label="অনুসন্ধান" value={q} onChange={e => setQ(e.target.value)} />
@@ -182,7 +182,7 @@ export function CommitteePage() {
   })
   const entries = Object.entries(grouped)
   return <div className="py-6">
-    <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold leading-[1.42]">কমিটি ও নেতৃত্ব</h2>
+    <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold !leading-[1.55]">কমিটি ও নেতৃত্ব</h2>
     <p className="text-mute text-base sm:text-lg mb-4">কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাবের কার্যনির্বাহী কমিটি, উপদেষ্টা পরিষদ ও পূর্ববর্তী নেতৃত্ব।</p>
     <div className="flex flex-wrap gap-1.5 sm:gap-2 mb-4">
       {COMMITTEE_GROUPS.map(([k, l]) => (
@@ -196,7 +196,7 @@ export function CommitteePage() {
       {entries.map(([title, list]) => (
         <section key={title}>
           <div className="flex items-end justify-between border-t-2 border-ink mb-4 pt-2">
-            <h3 className="text-xl sm:text-2xl font-bold leading-[1.45] border-b-2 border-red">{title}</h3>
+            <h3 className="text-xl sm:text-2xl font-bold !leading-[1.55] border-b-2 border-red">{title}</h3>
             <span className="text-xs text-mute">{list.length.toLocaleString('bn-BD')} জন</span>
           </div>
           <Grid c="md:grid-cols-3 lg:grid-cols-4">{list.map((c: any) => <CCard key={c.id} c={c} />)}</Grid>
@@ -214,7 +214,7 @@ export function Alumni() {
   const people = useQ(() => api(pUrl), [q], pUrl)
   const posts = useQ(() => api(jUrl), [q], jUrl)
   return <div className="py-6">
-    <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold leading-[1.42]">অ্যালামনাই</h2>
+    <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold !leading-[1.55]">অ্যালামনাই</h2>
     <p className="text-mute text-base sm:text-lg mb-4">কুমিল্লা পলিটেকনিক ইনস্টিটিউট ও হাই-টেক ক্লাবের প্রাক্তন শিক্ষার্থীদের পরিচিতি, অর্জন ও অনুপ্রেরণামূলক গল্প।</p>
     <div className="mb-6 pb-4 border-b border-line">
       <input className="inp max-w-xl" placeholder="অ্যালামনাইয়ের নাম, ব্যাচ, বর্তমান অবস্থান বা দক্ষতায় খুঁজুন…" aria-label="অনুসন্ধান" value={q} onChange={e => setQ(e.target.value)} />
@@ -282,7 +282,7 @@ export function People() {
   const [q, setQ] = useState(''); const [rl, setRl] = useState(''); const [so, setSo] = useState('created_at')
   const pUrl = `/people?q=${encodeURIComponent(q)}&rel=${encodeURIComponent(rl)}&sort=${so}`
   const rows = useQ(() => api(pUrl), [q, rl, so], pUrl)
-  return <div className="py-6"><h2 className="text-2xl sm:text-3xl md:text-4xl font-bold leading-[1.42]">সদস্য ও ব্যক্তিত্ব</h2><p className="text-mute text-base sm:text-lg mb-4">ক্লাব সদস্য, শিক্ষক ও ক্যাম্পাসের বিশিষ্ট ব্যক্তিবর্গ।</p>
+  return <div className="py-6"><h2 className="text-2xl sm:text-3xl md:text-4xl font-bold !leading-[1.55]">সদস্য ও ব্যক্তিত্ব</h2><p className="text-mute text-base sm:text-lg mb-4">ক্লাব সদস্য, শিক্ষক ও ক্যাম্পাসের বিশিষ্ট ব্যক্তিবর্গ।</p>
     <div className="grid md:grid-cols-[2fr_1fr] gap-3 mb-3"><input className="inp" aria-label="অনুসন্ধান" placeholder="নাম, পদবি বা বিবরণে খুঁজুন…" value={q} onChange={e => setQ(e.target.value)} />
       <select className="inp" aria-label="সাজান" value={so} onChange={e => setSo(e.target.value)}><option value="created_at">সম্প্রতি যোগ করা</option><option value="name">বর্ণানুক্রমে</option><option value="first_met_date">যুক্ত হওয়ার তারিখ</option></select></div>
     <div className="flex flex-wrap gap-1.5 sm:gap-2 mb-6 pb-4 border-b border-line">{['', ...REL].map(r => <button key={r} onClick={() => setRl(r)} className={'px-2.5 sm:px-3 py-1 text-sm sm:text-base border ' + (rl === r ? 'bg-red text-white border-red' : 'border-line')}>{r || 'সবাই'}</button>)}</div>
@@ -352,7 +352,7 @@ function BroadsheetCard({
 
       <div className={desktop ? 'px-8 py-7 bg-gradient-to-b from-[#f6faf7] via-white to-white' : 'px-4 sm:px-5 md:px-8 py-6 md:py-7 bg-gradient-to-b from-[#f6faf7] via-white to-white'}>
         <div className="border-b-2 border-[#0D5D20]/20 pb-5 mb-6 text-left">
-          <h1 className={(desktop ? 'text-4xl' : 'text-2xl sm:text-3xl md:text-4xl') + ' font-bold leading-[1.45] text-[#0f1c14]'}>{headline}</h1>
+          <h1 className={(desktop ? 'text-4xl' : 'text-2xl sm:text-3xl md:text-4xl') + ' font-bold !leading-[1.55] text-[#0f1c14]'}>{headline}</h1>
           {subtitle && <p className="text-sm text-mute mt-1">{subtitle}</p>}
           {byline && <p className="text-sm sm:text-base font-semibold text-[#3b5242] mt-2">কলমে: <strong className="text-[#0D5D20]">{byline}</strong></p>}
           <div className="w-16 border-t-2 border-red my-3" />
@@ -425,7 +425,7 @@ function BroadsheetCard({
     <div className={'grid ' + (desktop ? 'grid-cols-12 gap-6 px-8 pt-6 pb-2' : 'grid-cols-1 md:grid-cols-12 gap-5 md:gap-6 px-4 sm:px-5 md:px-8 pt-5 md:pt-6 pb-2')}>
       <aside className={'flex flex-col justify-between pb-4 ' + (desktop ? 'col-span-3 border-r border-line pr-5' : 'md:col-span-3 border-b md:border-b-0 md:border-r border-line md:pr-5')}>
         <div>
-          <h1 className={(desktop ? 'text-4xl' : 'text-2xl sm:text-3xl md:text-4xl') + ' font-bold leading-[1.45] text-[#111]'}>{headline}</h1>
+          <h1 className={(desktop ? 'text-4xl' : 'text-2xl sm:text-3xl md:text-4xl') + ' font-bold !leading-[1.55] text-[#111]'}>{headline}</h1>
           {subtitle && <p className="text-sm text-mute mt-1">{subtitle}</p>}
           <div className={'w-14 border-t-2 border-red ' + (desktop ? 'my-4' : 'my-3 md:my-4')} />
           {quote && <p className={'text-[#0D5D20] leading-[1.7] font-medium ' + (desktop ? 'text-[1.14rem]' : 'text-base sm:text-lg md:text-[1.14rem]')}>{quote}</p>}
@@ -596,7 +596,7 @@ export function Memories() {
   const [yr, setYr] = useState(''); const [q, setQ] = useState(''); const y = new Date().getFullYear()
   const mUrl = `/memories?q=${encodeURIComponent(q)}&year=${yr}`
   const rows = useQ(() => api(mUrl), [yr, q], mUrl)
-  return <div className="py-6"><h2 className="text-2xl sm:text-3xl md:text-4xl font-bold leading-[1.42] mb-4">ছবির গ্যালারি</h2><div className="grid md:grid-cols-[2fr_1fr] gap-3 mb-6 pb-4 border-b border-line">
+  return <div className="py-6"><h2 className="text-2xl sm:text-3xl md:text-4xl font-bold !leading-[1.55] mb-4">ছবির গ্যালারি</h2><div className="grid md:grid-cols-[2fr_1fr] gap-3 mb-6 pb-4 border-b border-line">
     <input className="inp" aria-label="অনুসন্ধান" placeholder="ছবির অ্যালবাম খুঁজুন…" value={q} onChange={e => setQ(e.target.value)} />
     <select className="inp" aria-label="বছর" value={yr} onChange={e => setYr(e.target.value)}><option value="">সব বছর</option>{Array.from({ length: 30 }, (_, i) => y - i).map(v => <option key={v} value={v}>{new Date(v, 5).toLocaleDateString('bn-BD', { year: 'numeric' })}</option>)}</select></div>
     {rows === undefined ? <Sk /> : rows === null ? <Empty m="গ্যালারি লোড করা যায়নি। সার্ভার চালু আছে কি না দেখুন।" /> : !rows.length ? <Empty m="কোনো ছবি বা অ্যালবাম পাওয়া যায়নি।" /> : <Grid c="md:grid-cols-3">{rows.map((m: any) => <MCard key={m.id} m={m} />)}</Grid>}</div>
@@ -633,7 +633,7 @@ export function Search() {
   const [sp] = useSearchParams(); const q = cl(sp.get('q') || '')
   useSEO({ title: q ? `“${q}” — অনুসন্ধান` : 'অনুসন্ধান', noindex: true })
   const r = useQ(() => api('/search?q=' + encodeURIComponent(q)), [q])
-  return <div className="py-6"><h2 className="text-2xl sm:text-3xl md:text-4xl font-bold leading-[1.42]">“{q}” — অনুসন্ধানের ফলাফল</h2>{r === undefined ? <Sk /> : !r || !((r.j?.length || 0) + (r.p?.length || 0) + (r.m?.length || 0) + (r.c?.length || 0)) ? <Empty m="কিছু পাওয়া যায়নি। অন্য শব্দে চেষ্টা করুন।" /> : <>
+  return <div className="py-6"><h2 className="text-2xl sm:text-3xl md:text-4xl font-bold !leading-[1.55]">“{q}” — অনুসন্ধানের ফলাফল</h2>{r === undefined ? <Sk /> : !r || !((r.j?.length || 0) + (r.p?.length || 0) + (r.m?.length || 0) + (r.c?.length || 0)) ? <Empty m="কিছু পাওয়া যায়নি। অন্য শব্দে চেষ্টা করুন।" /> : <>
     {!!r.j?.length && <><H t="সংবাদ ও লেখা" /><Grid c="md:grid-cols-3">{r.j.map((e: any) => <JCard key={e.id} e={e} />)}</Grid></>}
     {!!r.c?.length && <><H t="কমিটি" /><Grid c="md:grid-cols-3 lg:grid-cols-4">{r.c.map((c: any) => <CCard key={c.id} c={c} />)}</Grid></>}
     {!!r.p?.length && <><H t="সদস্য ও ব্যক্তিত্ব" /><Grid c="md:grid-cols-3 lg:grid-cols-4">{r.p.map((e: any) => <PCard key={e.id} p={e} />)}</Grid></>}
