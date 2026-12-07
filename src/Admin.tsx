@@ -74,13 +74,15 @@ export function Admin() {
 }
 
 function Stats({ go }: any) {
-  const [c, setC] = useState<number[]>([]); const [vw, setVw] = useState<any>(null); const rec = useQ(() => api('/admin/recent'), [])
+  const [c, setC] = useState<number[]>([]); const [vw, setVw] = useState<any>(null); const [nr, setNr] = useState<any[] | null>(null); const [showAllReads, setShowAllReads] = useState(false); const rec = useQ(() => api('/admin/recent'), [])
   useEffect(() => {
     api('/admin/stats').then(setC).catch(() => { })
     api('/admin/viewers').then(setVw).catch(() => { })
+    api('/admin/news-reads').then(setNr).catch(() => setNr([]))
   }, [])
   const VL = [['মোট ভিজিটর (ইউনিক)', vw?.totalUnique], ['মোট পেজ ভিউ', vw?.totalViews], ['আজকের ভিজিটর', vw?.todayUnique], ['আজকের পেজ ভিউ', vw?.todayViews]]
   const L = [['মোট সংবাদ ও লেখা', c[0]], ['মোট সদস্য/ব্যক্তিত্ব', c[1]], ['মোট গ্যালারি', c[2]], ['মোট ছবি', (c[3] || 0) + (c[4] || 0)], ['প্রকাশিত পোস্ট', c[5]], ['ব্যক্তিগত লেখা', c[6]]]
+  const shownReads = showAllReads ? (nr || []) : (nr || []).slice(0, 10)
   return <div>
     <h2 className="text-xl font-bold mb-2 border-b border-line flex items-center gap-2"><Fi n="eye" c="text-red" />ভিজিটর ও ভিউ পরিসংখ্যান <span className="text-xs font-normal text-mute">(শুধু অ্যাডমিন)</span></h2>
     <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-4">{VL.map(([l, v]: any) => <div key={l} className="border border-[#0D5D20]/30 bg-[#f0fdf4]/60 p-3 sm:p-4"><p className="text-2xl sm:text-4xl font-bold text-[#0D5D20]">{(v ?? 0).toLocaleString('bn-BD')}</p><p className="text-xs sm:text-sm text-ink/80 mt-0.5">{l}</p></div>)}</div>
@@ -94,6 +96,45 @@ function Stats({ go }: any) {
       </div>
     )}
     <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">{L.map(([l, v]: any) => <div key={l} className="border border-line p-3 sm:p-4"><p className="text-2xl sm:text-4xl font-bold text-red">{(v ?? 0).toLocaleString('bn-BD')}</p><p className="text-sm sm:text-base text-mute">{l}</p></div>)}</div>
+
+    <div className="mt-8">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-1 mb-3">
+        <h2 className="text-xl font-bold flex items-center gap-2"><Fi n="book-open-cover" c="text-[#0D5D20]" />কোন নিউজ কতজন পড়লো <span className="text-xs font-normal text-mute">(শুধু অ্যাডমিন)</span></h2>
+        {(nr?.length || 0) > 10 && (
+          <button type="button" onClick={() => setShowAllReads(!showAllReads)} className="text-xs font-bold text-red hover:underline">
+            {showAllReads ? 'কম দেখুন' : `সব দেখুন (${nr!.length.toLocaleString('bn-BD')}টি)`}
+          </button>
+        )}
+      </div>
+      {nr === null ? <p className="text-sm text-mute py-2">লোড হচ্ছে…</p> : !nr.length ? <p className="text-sm text-mute py-2">এখনো কোনো সংবাদ যোগ করা হয়নি।</p> : (
+        <div className="border border-line divide-y divide-line bg-white">
+          {shownReads.map((item: any, idx: number) => (
+            <div key={item.id} className="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-mute mr-2">{(idx + 1).toLocaleString('bn-BD')}.</span>
+                {item.visibility === 'public' && item.status === 'published' ? (
+                  <Link to={'/news/' + encodeURIComponent(item.slug)} target="_blank" className="font-semibold text-ink hover:text-red">{item.title}</Link>
+                ) : (
+                  <span className="font-semibold text-ink">{item.title}</span>
+                )}
+                <span className="text-xs text-mute ml-2">
+                  {item.category ? `(${item.category}` : '('}{item.status === 'published' ? (item.visibility === 'public' ? ' • প্রকাশিত' : ' • ব্যক্তিগত') : ' • খসড়া'})
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 text-xs">
+                <span className="bg-[#f0fdf4] border border-[#0D5D20]/30 text-[#0D5D20] font-bold px-2.5 py-0.5 inline-flex items-center gap-1">
+                  <Fi n="users" />{(item.unique_readers ?? 0).toLocaleString('bn-BD')} জন পড়েছেন
+                </span>
+                <span className="bg-off border border-line text-mute px-2 py-0.5">
+                  মোট {(item.views ?? 0).toLocaleString('bn-BD')} বার
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+
     <h2 className="text-xl font-bold mt-8 mb-2 border-b border-line">দ্রুত কাজ</h2><div className="flex gap-2.5 flex-wrap"><button className="btn inline-flex items-center gap-1.5" onClick={() => go('journal_entries')}><Fi n="plus" />নতুন সংবাদ</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('writings')}><Fi n="feather" />নতুন লেখালেখি / কবিতা</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('talents')}><Fi n="award" />নতুন ট্যালেন্ট / দক্ষতা</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('alumni')}><Fi n="graduation" />নতুন অ্যালামনাই</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('people')}><Fi n="plus" />নতুন সদস্য/ব্যক্তিত্ব</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('memories')}><Fi n="plus" />নতুন গ্যালারি</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('certificates')}><Fi n="shield-check" />সনদ ও বৈধতা</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('committee')}><Fi n="shield" />নতুন কমিটি সদস্য</button></div>
     <h2 className="text-xl font-bold mt-8 mb-2 border-b border-line">সাম্প্রতিক কার্যকলাপ</h2>{rec?.map((r: any) => <p key={r.id}>{r.title} <span className="text-mute text-sm">— {dt(r.updated_at)}</span></p>)}</div>
 }
@@ -644,7 +685,7 @@ function Manager({ t }: { t: string }) {
   }
   const upl = async (el: HTMLInputElement, fn: (u: string[]) => void) => { const files = el.files ? [...el.files] : []; el.value = ''; if (!files.length) return; try { fn(await Promise.all(files.map(file => up(file)))); toast('ছবি আপলোড হয়েছে') } catch (e: any) { toast('আপলোড ব্যর্থ: ' + e.message) } }
   const save = async (e: any) => {
-    e.preventDefault(); const { _p, _g, categories, ...row } = f
+    e.preventDefault(); const { _p, _g, categories, views, unique_readers, ...row } = f
     c.f.forEach((d: any) => {
       if ((d.t === 'date' || d.k === 'category_id' || d.k === 'person_id') && !row[d.k]) row[d.k] = null
       if (d.t === 'number') row[d.k] = row[d.k] === '' || row[d.k] === undefined ? 10 : Number(row[d.k])
@@ -685,6 +726,6 @@ function Manager({ t }: { t: string }) {
   })
   return <div><div className="flex flex-wrap justify-between items-center gap-2 mb-3"><h2 className="text-2xl font-bold">{cfg?.title || c.l}</h2><button className="btn inline-flex items-center gap-1.5" onClick={() => edit({ ...c.blank })}><Fi n="plus" />নতুন যোগ করুন</button></div>
     {cfg?.tip && <p className="text-xs sm:text-sm text-mute mb-4">{cfg.tip}</p>}
-    {rows === null ? <p>লোড হচ্ছে…</p> : !filteredRows.length ? <p className="text-mute py-8">এখনো কিছু যোগ করা হয়নি।</p> : filteredRows.map(r => <div key={r.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-line py-2.5"><span>{res === 'committee' ? <span className="text-xs font-bold text-red mr-2">#{(r.order ?? 10).toLocaleString('bn-BD')}</span> : null}{r[c.title]} <span className="text-sm text-mute">({r.designation ? `${r.designation} • ` : ''}{r.committee_name ? `${r.committee_name} • ` : ''}{catById[r.category_id]?.name ? `${catById[r.category_id].name} • ` : ''}{r.relationship ? `${r.relationship} • ` : ''}{r.visibility === 'public' ? 'সর্বজনীন' : 'ব্যক্তিগত'}{r.status ? ` • ${r.status === 'published' ? 'প্রকাশিত' : 'খসড়া'}` : ''})</span></span>
+    {rows === null ? <p>লোড হচ্ছে…</p> : !filteredRows.length ? <p className="text-mute py-8">এখনো কিছু যোগ করা হয়নি।</p> : filteredRows.map(r => <div key={r.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-line py-2.5"><span>{res === 'committee' ? <span className="text-xs font-bold text-red mr-2">#{(r.order ?? 10).toLocaleString('bn-BD')}</span> : null}{r[c.title]} <span className="text-sm text-mute">({r.designation ? `${r.designation} • ` : ''}{r.committee_name ? `${r.committee_name} • ` : ''}{catById[r.category_id]?.name ? `${catById[r.category_id].name} • ` : ''}{r.relationship ? `${r.relationship} • ` : ''}{r.visibility === 'public' ? 'সর্বজনীন' : 'ব্যক্তিগত'}{r.status ? ` • ${r.status === 'published' ? 'প্রকাশিত' : 'খসড়া'}` : ''})</span>{res === 'journal_entries' && <span className="ml-2 inline-flex items-center gap-1 text-xs font-bold text-[#0D5D20] bg-[#f0fdf4] border border-[#0D5D20]/30 px-2 py-0.5"><Fi n="users" />{(r.unique_readers ?? 0).toLocaleString('bn-BD')} জন ({(r.views ?? 0).toLocaleString('bn-BD')} বার)</span>}</span>
       <span className="flex flex-wrap gap-3 shrink-0">{r.visibility === 'public' && (res === 'committee' ? <Link className="text-[#1668b2] inline-flex items-center gap-1" to="/committee" target="_blank"><Fi n="eye" />দেখুন</Link> : ({ journal_entries: '/news/', people: '/people/', memories: '/gallery/' }[res]) && <Link className="text-[#1668b2] inline-flex items-center gap-1" to={({ journal_entries: '/news/', people: '/people/', memories: '/gallery/' }[res]) + encodeURIComponent(r.slug)} target="_blank"><Fi n="eye" />দেখুন</Link>)}<button className="inline-flex items-center gap-1" onClick={() => edit(r)}><Fi n="pencil" />সম্পাদনা</button><button className="text-red inline-flex items-center gap-1" onClick={() => del(r)}><Fi n="trash" />মুছুন</button></span></div>)}</div>
 }

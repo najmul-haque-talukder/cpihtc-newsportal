@@ -10,7 +10,7 @@ import path from 'path'
 import fs from 'fs'
 import crypto from 'crypto'
 import { fileURLToPath } from 'url'
-import { User, Cat, Journal, Person, Memory, About, Committee, Certificate, Visitor, ViewerStat, Upload, DEFAULT_CATS } from './models.js'
+import { User, Cat, Journal, Person, Memory, About, Committee, Certificate, Visitor, ViewerStat, ArticleRead, Upload, DEFAULT_CATS } from './models.js'
 import { registerSeoRoutes } from './seo.js'
 const __d = path.dirname(fileURLToPath(import.meta.url))
 const { MONGODB_URI, JWT_SECRET, PORT = 5000, VERCEL } = process.env
@@ -55,7 +55,10 @@ const cmap = async () => {
     cmCache = { v, t: Date.now() }
     return v
 }
-const jOut = (d, cm) => ({ ...out(d), category_id: d.category_id ? String(d.category_id) : null, categories: d.category_id && cm[String(d.category_id)] ? cm[String(d.category_id)] : null })
+const jOut = (d, cm) => {
+    const { views, unique_readers, ...r } = out(d)
+    return { ...r, category_id: d.category_id ? String(d.category_id) : null, categories: d.category_id && cm[String(d.category_id)] ? cm[String(d.category_id)] : null }
+}
 const mOut = d => ({ ...out(d), memory_gallery: gal(d.gallery).slice(0, 1) })
 const cOut = d => { const { _id, __v, person_id, ...r } = d; return { ...r, id: String(_id), person: person_id && typeof person_id === 'object' ? { name: person_id.name, slug: person_id.slug } : null, person_id: person_id && typeof person_id === 'object' ? String(person_id._id) : (person_id ? String(person_id) : null) } }
 const clampPos = v => Math.max(0, Math.min(100, Number.isFinite(Number(v)) ? Math.round(Number(v)) : 50))
@@ -257,6 +260,25 @@ api.post('/view', wrap(async (req, res) => {
         }
     }
     await Promise.all([incStat('total', isNewAll), incStat(`day:${today}`, isNewDay)])
+    const newsMatch = p.match(/^\/news\/([^/?#]+)/)
+    if (newsMatch) {
+        let slug = newsMatch[1]
+        try { slug = decodeURIComponent(slug) } catch { }
+        const jDoc = slug ? await Journal.findOne({ ...PJ, slug }).select('_id').lean() : null
+        if (jDoc) {
+            let isUniqueReader = false
+            try {
+                await ArticleRead.create({ vid, journal_id: jDoc._id })
+                isUniqueReader = true
+            } catch (e) {
+                if (e?.code !== 11000) throw e
+            }
+            await Journal.updateOne(
+                { _id: jDoc._id },
+                { $inc: isUniqueReader ? { views: 1, unique_readers: 1 } : { views: 1 } }
+            ).catch(() => { })
+        }
+    }
     res.status(204).end()
 }))
 
@@ -286,6 +308,25 @@ api.get('/admin/viewers', wrap(async (req, res) => {
             views: byKey[`day:${day}`]?.views || 0,
         })),
     })
+}))
+api.get('/admin/news-reads', wrap(async (req, res) => {
+    const cm = await cmap()
+    const rows = await Journal.find()
+        .select('title slug status visibility published_at category_id views unique_readers')
+        .sort({ unique_readers: -1, views: -1, published_at: -1 })
+        .limit(100)
+        .lean()
+    res.json(rows.map(d => ({
+        id: String(d._id),
+        title: d.title,
+        slug: d.slug,
+        status: d.status,
+        visibility: d.visibility,
+        published_at: d.published_at,
+        category: d.category_id && cm[String(d.category_id)] ? cm[String(d.category_id)].name : '',
+        unique_readers: d.unique_readers || 0,
+        views: d.views || 0,
+    })))
 }))
 api.get('/admin/recent', wrap(async (q, r) => r.json((await Journal.find().select('title updated_at').sort('-updated_at').limit(5).lean()).map(out))))
 api.post('/admin/certificates/issue', wrap(async (req, res) => {
@@ -365,7 +406,7 @@ api.post('/admin/upload', upl.single('file'), wrap(async (req, res) => {
     const doc = await Upload.create({ data: req.file.buffer, type: req.file.mimetype }); res.json({ url: '/uploads/' + doc._id })
 }))
 const normArr = v => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map(x => String(x || '').trim()).filter(Boolean)
-const body = (t, b) => { const { _p, _g, id, _id, created_at, updated_at, __v, person, ...r } = b; if (t !== 'categories') { if (Array.isArray(_p)) r.people = _p; if (Array.isArray(_g)) r.gallery = _g.map(u => ({ image_url: u })); if ('tags' in r) r.tags = normArr(r.tags); if ('skills' in r) r.skills = normArr(r.skills); if ('person_id' in r && !r.person_id) r.person_id = null; if ('order' in r) r.order = Number.isFinite(Number(r.order)) ? Number(r.order) : 10 }; return r }
+const body = (t, b) => { const { _p, _g, id, _id, created_at, updated_at, __v, person, views, unique_readers, ...r } = b; if (t !== 'categories') { if (Array.isArray(_p)) r.people = _p; if (Array.isArray(_g)) r.gallery = _g.map(u => ({ image_url: u })); if ('tags' in r) r.tags = normArr(r.tags); if ('skills' in r) r.skills = normArr(r.skills); if ('person_id' in r && !r.person_id) r.person_id = null; if ('order' in r) r.order = Number.isFinite(Number(r.order)) ? Number(r.order) : 10 }; return r }
 const mdl = (req, res, next) => { req.m = M[req.params.t]; req.m ? next() : res.status(404).end() }
 api.get('/admin/:t', mdl, wrap(async (req, res) => res.json((await req.m.find().select('-content -biography -gallery').sort(req.params.t === 'committee' ? { order: 1, created_at: 1 } : '-created_at').lean()).map(out))))
 api.get('/admin/:t/:id', mdl, wrap(async (req, res) => {
@@ -390,5 +431,15 @@ if (!VERCEL) {
 }
 registerSeoRoutes(app, path.join(__d, '..'))
 app.use((e, req, res, next) => res.status(e.code === 11000 ? 409 : 400).json({ error: e.code === 11000 ? 'এই স্লাগ আগে থেকেই আছে' : e.message }))
-if (!VERCEL) { await connectDB(); app.listen(PORT, () => console.log('চালু: http://localhost:' + PORT)) }
+if (!VERCEL) {
+    await connectDB()
+    const srv = app.listen(PORT, () => console.log('চালু: http://localhost:' + PORT))
+    srv.on('error', err => {
+        if (err?.code === 'EADDRINUSE') {
+            console.error(`পোর্ট ${PORT} আগে থেকেই চালু আছে (সম্ভবত সার্ভারটি ইতিমধ্যেই চলছে)।`)
+            process.exit(1)
+        }
+        throw err
+    })
+}
 export default app

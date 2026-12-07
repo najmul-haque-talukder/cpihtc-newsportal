@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import './assets.css'
 import { api, Fi, toast, useSEO, primeCache, loadDraft, saveDraft, clearDraft } from './lib'
 import { readSiteCache } from './Ads'
 import {
   BANNER_PRESETS,
-  BUILT_IN_ARTS,
   CardState,
   TEMPLATES,
   THEMES,
   TemplateGroup,
 } from './photocardTypes'
 import {
+  FONT,
   drawCoverPhoto,
+  drawFittedBoxText,
   drawFittedLine,
   drawLogoOrText,
+  ensureNoirritFonts,
   renderHeadlineBlock,
   roundRectPath,
 } from './photocardShared'
@@ -78,7 +81,7 @@ function renderPhotocard(
     }
     if (st.dateText.trim()) {
       ctx.save()
-      ctx.font = `700 ${22 * k}px "DM Sans", "Siyam Rupali", sans-serif`
+      ctx.font = FONT(700, 22 * k)
       const dw = Math.min(340 * k, ctx.measureText(st.dateText).width + 44 * k)
       roundRectPath(ctx, size - 76 * k - dw, 66 * k, dw, 48 * k, 24 * k)
       ctx.fillStyle = 'rgba(255,255,255,0.14)'
@@ -86,10 +89,7 @@ function renderPhotocard(
       ctx.strokeStyle = 'rgba(255,255,255,0.35)'
       ctx.lineWidth = 1.5 * k
       ctx.stroke()
-      ctx.fillStyle = '#ffffff'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(st.dateText, size - 76 * k - dw / 2, 91 * k)
+      drawFittedLine(ctx, st.dateText, size - 76 * k - dw / 2, 91 * k, dw - 28 * k, 22, 700, '#ffffff', 'center', 'middle', k, 12)
       ctx.restore()
     }
 
@@ -119,24 +119,17 @@ function renderPhotocard(
     ctx.fillText('“', cardX + 46 * k, cardY + 54 * k)
     ctx.restore()
 
-    // Quote text inside white card
-    const textH = renderHeadlineBlock(ctx, { ...st, headlineSize: Math.min(st.headlineSize, 44) }, cardX + 52 * k, cardY + 150 * k, cardW - 116 * k, 380 * k, k, { align: 'left', onLightBg: true, shadow: false })
+    // Quote text inside white card (kept clear of right-side circular portrait at x = 550*k!)
+    const safeQuoteW = Math.min(cardW - 116 * k, 412 * k)
+    renderHeadlineBlock(ctx, { ...st, headlineSize: Math.min(st.headlineSize, 42) }, cardX + 52 * k, cardY + 150 * k, safeQuoteW, 380 * k, k, { align: 'left', onLightBg: true, shadow: false })
 
-    // Author / Speaker block
-    const authY = Math.max(cardY + 180 * k + textH + 28 * k, cardY + cardH - 165 * k)
+    // Author / Speaker block kept safely left of portrait circle
+    const authY = cardY + cardH - 165 * k
     if (st.authorName.trim()) {
-      ctx.save()
-      ctx.fillStyle = st.themeColor
-      ctx.font = `700 ${32 * k}px "DM Sans", "Siyam Rupali", sans-serif`
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'top'
-      ctx.fillText(st.authorName.trim(), cardX + 52 * k, authY)
+      drawFittedLine(ctx, st.authorName.trim(), cardX + 52 * k, authY, safeQuoteW, 30, 700, st.themeColor, 'left', 'top', k, 16)
       if (st.authorRole.trim()) {
-        ctx.fillStyle = '#52525b'
-        ctx.font = `400 ${21 * k}px "DM Sans", "Siyam Rupali", sans-serif`
-        ctx.fillText(st.authorRole.trim(), cardX + 52 * k, authY + 44 * k)
+        drawFittedBoxText(ctx, st.authorRole.trim(), cardX + 52 * k, authY + 42 * k, safeQuoteW, 88 * k, 21, 13, 400, '#52525b', 'left', 'top', k)
       }
-      ctx.restore()
     }
 
     // Right circular accent halo + portrait
@@ -203,7 +196,7 @@ function renderPhotocard(
     // Top badges
     if (st.dateText.trim()) {
       ctx.save()
-      ctx.font = `700 ${24 * k}px "DM Sans", "Siyam Rupali", sans-serif`
+      ctx.font = FONT(700, 24 * k)
       const bw = Math.min(370 * k, ctx.measureText(st.dateText).width + 48 * k)
       roundRectPath(ctx, 56 * k, 48 * k, bw, 56 * k, 28 * k)
       ctx.fillStyle = st.accentColor
@@ -281,15 +274,12 @@ function renderPhotocard(
     // Date pill on photo top-left
     if (st.dateText.trim()) {
       ctx.save()
-      ctx.font = `700 ${22 * k}px "DM Sans", "Siyam Rupali", sans-serif`
+      ctx.font = FONT(700, 22 * k)
       const bw = Math.min(splitX - 56 * k, ctx.measureText(st.dateText).width + 40 * k)
       roundRectPath(ctx, 28 * k, 32 * k, bw, 48 * k, 24 * k)
       ctx.fillStyle = st.themeColor
       ctx.fill()
-      ctx.fillStyle = '#ffffff'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(st.dateText, 28 * k + bw / 2, 57 * k)
+      drawFittedLine(ctx, st.dateText, 28 * k + bw / 2, 57 * k, bw - 26 * k, 21, 700, '#ffffff', 'center', 'middle', k, 12)
       ctx.restore()
     }
 
@@ -312,7 +302,7 @@ function renderPhotocard(
     // CTA pill right-aligned / left-aligned in right panel
     if (st.ctaText.trim()) {
       ctx.save()
-      ctx.font = `700 ${24 * k}px "DM Sans", "Siyam Rupali", sans-serif`
+      ctx.font = FONT(700, 24 * k)
       const tw = ctx.measureText(st.ctaText.trim()).width
       const bw = Math.min(size - splitX - 88 * k, Math.max(240 * k, tw + 64 * k))
       roundRectPath(ctx, splitX + 44 * k, ctaY, bw, 48 * k, 24 * k)
@@ -321,10 +311,7 @@ function renderPhotocard(
       ctx.strokeStyle = 'rgba(255,255,255,0.85)'
       ctx.lineWidth = 2 * k
       ctx.stroke()
-      ctx.fillStyle = '#ffffff'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(st.ctaText.trim(), splitX + 44 * k + bw / 2, ctaY + 25 * k)
+      drawFittedLine(ctx, st.ctaText.trim(), splitX + 44 * k + bw / 2, ctaY + 25 * k, bw - 34 * k, 23, 700, '#ffffff', 'center', 'middle', k, 12)
       ctx.restore()
     }
   } else {
@@ -405,10 +392,10 @@ function renderPhotocard(
       const leftX = pillX + 20 * k
       const leftW = (hasLogo ? divX - pillX : pillW) - 34 * k
       let dFont = 30 * k
-      ctx.font = `700 ${dFont}px "DM Sans", "Siyam Rupali", sans-serif`
+      ctx.font = FONT(700, dFont)
       while (ctx.measureText(st.dateText).width > leftW && dFont > 16 * k) {
         dFont -= 1.5 * k
-        ctx.font = `700 ${dFont}px "DM Sans", "Siyam Rupali", sans-serif`
+        ctx.font = FONT(700, dFont)
       }
       ctx.fillStyle = st.themeColor
       ctx.textAlign = 'center'
@@ -460,7 +447,7 @@ function renderPhotocard(
     const ctaH = 50 * k
     const ctaY = cardBottom - (hasBottomBar ? 92 * k : 108 * k)
     ctx.save()
-    ctx.font = `700 ${26 * k}px "DM Sans", "Siyam Rupali", sans-serif`
+    ctx.font = FONT(700, 26 * k)
     const tw = ctx.measureText(st.ctaText.trim()).width
     const bw = Math.max(310 * k, Math.min(780 * k, tw + 80 * k))
     const bx = (size - bw) / 2
@@ -470,10 +457,7 @@ function renderPhotocard(
     ctx.strokeStyle = st.template === 'editorial' ? st.themeColor : 'rgba(255,255,255,0.9)'
     ctx.lineWidth = 2.2 * k
     ctx.stroke()
-    ctx.fillStyle = '#ffffff'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(st.ctaText.trim(), size / 2, ctaY + ctaH / 2 + 1 * k)
+    drawFittedLine(ctx, st.ctaText.trim(), size / 2, ctaY + ctaH / 2 + 1 * k, bw - 42 * k, 24, 700, '#ffffff', 'center', 'middle', k, 12)
     ctx.restore()
   }
 
@@ -491,10 +475,10 @@ function renderPhotocard(
     const bText = st.bottomBarText.trim()
     let bFont = 24 * k
     const maxBW = size - 64 * k
-    ctx.font = `700 ${bFont}px "DM Sans", "Siyam Rupali", sans-serif`
+    ctx.font = FONT(700, bFont)
     while (ctx.measureText(bText).width > maxBW && bFont > 13 * k) {
       bFont -= 1.2 * k
-      ctx.font = `700 ${bFont}px "DM Sans", "Siyam Rupali", sans-serif`
+      ctx.font = FONT(700, bFont)
     }
     ctx.fillStyle = isDarkStrip ? '#ffffff' : (st.bottomBarColor || '#18181b')
     ctx.textAlign = 'center'
@@ -524,7 +508,6 @@ export function Photocard() {
 
   const createDefaultState = (logo = initialWebLogo): CardState => ({
     template: 'split',
-    artStyle: 'circuit-chip',
     dateText: todayBn,
     logoUrl: logo,
     logoText: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট\nহাই-টেক ক্লাব',
@@ -547,11 +530,15 @@ export function Photocard() {
     accentColor: '#15803d',
   })
 
-  const [st, setSt] = useState<CardState>(() => loadDraft(PHOTOCARD_DRAFT_KEY, createDefaultState()))
+  const [st, setSt] = useState<CardState>(() => {
+    const loaded = loadDraft(PHOTOCARD_DRAFT_KEY, createDefaultState())
+    return TEMPLATES.some(t => t.id === loaded.template) ? loaded : { ...loaded, template: 'split' }
+  })
 
   const previewRef = useRef<HTMLCanvasElement>(null)
   const headlineRef = useRef<HTMLTextAreaElement>(null)
   const userEditedLogo = useRef(Boolean(st.logoUrl && st.logoUrl !== initialWebLogo))
+  const userEditedColor = useRef(false)
   const [webLogo, setWebLogo] = useState<string>(initialWebLogo)
   const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null)
   const [photoImg, setPhotoImg] = useState<HTMLImageElement | null>(null)
@@ -559,16 +546,28 @@ export function Photocard() {
   const [fontsReady, setFontsReady] = useState(false)
   const [busy, setBusy] = useState<'png' | 'jpg' | null>(null)
 
-  const set = <K extends keyof CardState>(k: K, v: CardState[K]) => setSt(prev => ({ ...prev, [k]: v }))
+  const LIGHT_BG_TEMPLATES = new Set(['quote', 'editorial', 'milestone', 'congrats', 'heritage-stamp'])
+  const set = <K extends keyof CardState>(k: K, v: CardState[K]) => {
+    if (k === 'headlineColor' || k === 'highlightColor') userEditedColor.current = true
+    setSt(prev => ({ ...prev, [k]: v }))
+  }
+  const selectTemplate = (tplId: CardState['template']) => {
+    setSt(prev => {
+      if (userEditedColor.current) return { ...prev, template: tplId }
+      const toLight = LIGHT_BG_TEMPLATES.has(tplId)
+      const fromLight = LIGHT_BG_TEMPLATES.has(prev.template)
+      if (toLight === fromLight) return { ...prev, template: tplId }
+      return {
+        ...prev,
+        template: tplId,
+        headlineColor: toLight ? '#0f172a' : '#fde047',
+        highlightColor: toLight ? prev.themeColor : '#ffffff',
+      }
+    })
+  }
 
   useEffect(() => {
-    Promise.all([
-      document.fonts?.load('400 24px "Siyam Rupali"', 'অআক'),
-      document.fonts?.load('700 24px "Siyam Rupali"', 'অআক'),
-      document.fonts?.load('400 24px "DM Sans"'),
-      document.fonts?.load('700 24px "DM Sans"'),
-      document.fonts?.ready,
-    ]).then(() => setFontsReady(true)).catch(() => setFontsReady(true))
+    ensureNoirritFonts().then(() => setFontsReady(true)).catch(() => setFontsReady(true))
     api('/site', { force: true }).then(d => {
       if (!d) return
       primeCache('/site', d)
@@ -608,6 +607,7 @@ export function Photocard() {
   const resetDesign = () => {
     clearDraft(PHOTOCARD_DRAFT_KEY)
     userEditedLogo.current = false
+    userEditedColor.current = false
     setSt(createDefaultState(webLogo))
     toast('ডিফল্ট ডিজাইন ফিরিয়ে আনা হয়েছে')
   }
@@ -664,12 +664,7 @@ export function Photocard() {
   const download4k = async (fmt: 'png' | 'jpg') => {
     setBusy(fmt)
     try {
-      await Promise.all([
-        document.fonts?.load('400 24px "Siyam Rupali"', 'অআক'),
-        document.fonts?.load('700 24px "Siyam Rupali"', 'অআক'),
-        document.fonts?.load('700 24px "DM Sans"'),
-        document.fonts?.ready,
-      ])
+      await ensureNoirritFonts()
       const [freshLogo, freshPhoto] = await Promise.all([
         logoImg ? Promise.resolve(logoImg) : loadImage(st.logoUrl),
         photoImg ? Promise.resolve(photoImg) : loadImage(st.photoUrl),
@@ -697,7 +692,7 @@ export function Photocard() {
   }
 
   return (
-    <div className="min-h-screen bg-off/60 overflow-x-hidden">
+    <div className="min-h-screen bg-off/60 overflow-x-hidden" style={{ fontFamily: '"Li Ador Noirrit", "DM Sans", sans-serif' }}>
       <header className="bg-white border-b-2 border-ink">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
           <div className="min-w-0">
@@ -756,6 +751,7 @@ export function Photocard() {
                     key={p.id}
                     type="button"
                     onClick={() => {
+                      userEditedColor.current = false
                       setSt(prev => ({ ...prev, ...p.patch }))
                       toast(`“${p.label}” প্রিসেট সেট হয়েছে`)
                     }}
@@ -770,10 +766,9 @@ export function Photocard() {
             <div className="flex flex-wrap gap-1.5 pt-1">
               {([
                 ['all', 'সবগুলো'],
-                ['celebration', 'জন্মদিন ও কমিটি'],
-                ['announcement', 'ঘোষণা ও ইভেন্ট'],
-                ['art', 'আর্ট ও দিবস'],
                 ['news', 'সংবাদ'],
+                ['celebration', 'কমিটি ও বর্ষপূর্তি'],
+                ['art', 'দিবস ও রোডম্যাপ'],
               ] as const).map(([gid, gname]) => (
                 <button
                   key={gid}
@@ -791,7 +786,7 @@ export function Photocard() {
                 <button
                   key={tpl.id}
                   type="button"
-                  onClick={() => set('template', tpl.id)}
+                  onClick={() => selectTemplate(tpl.id)}
                   className={'text-left p-2.5 border transition-colors ' + (st.template === tpl.id ? 'border-red bg-[#f0fdf4]' : 'border-line bg-white hover:border-red/60')}
                 >
                   <p className={'text-xs font-bold ' + (st.template === tpl.id ? 'text-red' : 'text-ink')}>{tpl.name}</p>
@@ -799,25 +794,6 @@ export function Photocard() {
                 </button>
               ))}
             </div>
-
-            {st.template === 'vector-art' && (
-              <div className="border-t border-line pt-2.5 space-y-1.5">
-                <p className="text-xs font-bold text-[#0D5D20]">বিল্ট-ইন ভেক্টর আর্ট নির্বাচন করুন:</p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                  {BUILT_IN_ARTS.map(a => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={() => set('artStyle', a.id)}
-                      className={'text-left p-2 border ' + ((st.artStyle || 'circuit-chip') === a.id ? 'border-[#0D5D20] bg-[#f0fdf4]' : 'border-line bg-off/40')}
-                    >
-                      <p className="text-[11px] font-bold text-ink">{a.name}</p>
-                      <p className="text-[10px] text-mute leading-tight">{a.desc}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
           <div className="bg-white border border-line p-3.5 sm:p-4 space-y-3">
@@ -951,7 +927,7 @@ export function Photocard() {
               <div className="text-xs">
                 <span className="text-mute block mb-1">মূল লেখার রঙ</span>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {[['#fde047', 'হলুদ'], ['#ffffff', 'সাদা'], ['#fef08a', 'হালকা হলুদ']].map(([c, l]) => (
+                  {[['#fde047', 'হলুদ'], ['#ffffff', 'সাদা'], ['#18181b', 'কালো'], ['#0D5D20', 'সবুজ'], ['#dc2626', 'লাল']].map(([c, l]) => (
                     <button key={c} type="button" onClick={() => set('headlineColor', c)} className={'px-2.5 py-1 border ' + (st.headlineColor === c ? 'border-red font-bold bg-off' : 'border-line')}>
                       {l}
                     </button>
@@ -964,21 +940,19 @@ export function Photocard() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <label className="block">
                   <span className="text-xs text-mute">
-                    {st.template === 'winner'
-                      ? 'বিজয়ীর নাম / হ্যান্ডেল'
-                      : st.template === 'event-spotlight' || st.template === 'pin-note' || st.template === 'envelope'
-                        ? 'অতিরিক্ত তথ্য / বার্তা'
-                        : 'নাম / বক্তা / ব্যক্তির নাম'}
+                    {st.template === 'art-modules'
+                      ? 'অতিরিক্ত তথ্য / ২য় মডিউল'
+                      : 'নাম / বক্তা / ব্যক্তির নাম'}
                   </span>
                   <input className="inp mt-1 text-sm" value={st.authorName} onChange={e => set('authorName', e.target.value)} placeholder="নাম বা সংক্ষিপ্ত বার্তা লিখুন" />
                 </label>
                 <label className="block">
                   <span className="text-xs text-mute">
-                    {st.template === 'event-spotlight' || st.template === 'envelope' || st.template === 'pin-note'
-                      ? 'স্থান / ভেন্যু / বিভাগ'
+                    {st.template === 'art-modules'
+                      ? '৩য় মডিউল / বিভাগ'
                       : 'পদবি / পরিচিতি / ব্যাচ'}
                   </span>
-                  <input className="inp mt-1 text-sm" value={st.authorRole} onChange={e => set('authorRole', e.target.value)} placeholder="পদবি বা ভেন্যু লিখুন" />
+                  <input className="inp mt-1 text-sm" value={st.authorRole} onChange={e => set('authorRole', e.target.value)} placeholder="পদবি বা পরিচিতি লিখুন" />
                 </label>
               </div>
             )}
@@ -986,8 +960,8 @@ export function Photocard() {
               <span className="text-xs text-mute">
                 {st.template === 'quote'
                   ? 'বাম নিচের ট্যাগ / হ্যাশট্যাগ'
-                  : st.template === 'congrats' || st.template === 'birthday' || st.template === 'milestone'
-                    ? 'উপরের/রিবনের ছোট শিরোনাম (যেমন: অভিনন্দন!, শুভ)'
+                  : st.template === 'congrats' || st.template === 'milestone'
+                    ? 'উপরের/রিবনের ছোট শিরোনাম (যেমন: অভিনন্দন!, শুভ বর্ষপূর্তি)'
                     : 'ব্যাজ / হাইলাইট টেক্সট (খালি রাখলে লুকানো থাকবে)'}
               </span>
               <input className="inp mt-1 text-sm" value={st.ctaText} onChange={e => set('ctaText', e.target.value)} placeholder="নিউজ লিংক কমেন্টে / অভিনন্দন!" />

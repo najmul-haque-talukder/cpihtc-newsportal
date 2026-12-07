@@ -75,7 +75,60 @@ const FLATICON_GLYPHS: Record<SealIcon | 'megaphone' | 'wreath', string> = {
   'wreath': '\ufef8',
 }
 
-const FONT = (weight: 400 | 500 | 700, px: number) => `${weight} ${px}px "DM Sans", "Siyam Rupali", sans-serif`
+const FONT = (weight: 400 | 500 | 600 | 700, px: number) => `${weight} ${px}px "DM Sans", "Siyam Rupali", sans-serif`
+
+async function ensureAssetsFonts() {
+  if (typeof document === 'undefined') return
+  await Promise.all([
+    document.fonts?.load('400 24px "DM Sans"'),
+    document.fonts?.load('500 24px "DM Sans"'),
+    document.fonts?.load('700 24px "DM Sans"'),
+    document.fonts?.load('400 24px "Siyam Rupali"', 'অআক'),
+    document.fonts?.load('700 24px "Siyam Rupali"', 'অআক'),
+    document.fonts?.load('400 36px "uicons-solid-rounded"'),
+    document.fonts?.ready,
+  ]).catch(() => { })
+}
+
+function hexRgb(hex: string): [number, number, number] {
+  const m = hex.replace('#', '')
+  if (m.length === 6) return [parseInt(m.slice(0, 2), 16), parseInt(m.slice(2, 4), 16), parseInt(m.slice(4, 6), 16)]
+  return [13, 93, 32]
+}
+function tintHex(hex: string, mixWhite: number) {
+  const [r, g, b] = hexRgb(hex)
+  return `rgb(${Math.round(r + (255 - r) * mixWhite)}, ${Math.round(g + (255 - g) * mixWhite)}, ${Math.round(b + (255 - b) * mixWhite)})`
+}
+function shadeHex(hex: string, dark: number) {
+  const [r, g, b] = hexRgb(hex)
+  const f = 1 - dark
+  return `rgb(${Math.round(r * f)}, ${Math.round(g * f)}, ${Math.round(b * f)})`
+}
+function drawFittedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number, y: number, maxW: number,
+  startPx: number, weight: 400 | 500 | 600 | 700,
+  k: number,
+  align: CanvasTextAlign = 'left',
+  baseline: CanvasTextBaseline = 'top',
+  minPx = 14
+) {
+  const clean = text.trim()
+  if (!clean) return
+  let sz = startPx * k
+  const minSz = minPx * k
+  ctx.save()
+  ctx.font = FONT(weight, sz)
+  while (ctx.measureText(clean).width > maxW && sz > minSz) {
+    sz -= 1.2 * k
+    ctx.font = FONT(weight, sz)
+  }
+  ctx.textAlign = align
+  ctx.textBaseline = baseline
+  ctx.fillText(clean, x, y, maxW)
+  ctx.restore()
+}
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   if (!src) return Promise.resolve(null)
@@ -225,19 +278,39 @@ function drawCenterWatermark(
 
 function drawGeometricStrip(ctx: CanvasRenderingContext2D, w: number, patY: number, patH: number, st: AssetState) {
   const tileW = w / 6
-  const pal = [st.themeColor, '#16a34a', '#22c55e', '#4ade80', '#15803d', '#0D5D20']
+  const pal = [
+    st.themeColor,
+    st.accentColor,
+    tintHex(st.accentColor, 0.25),
+    tintHex(st.accentColor, 0.55),
+    shadeHex(st.themeColor, 0.22),
+  ]
   ctx.save()
-  ctx.fillStyle = pal[2]; ctx.fillRect(0, patY, tileW, patH); ctx.fillStyle = pal[0]
+  ctx.beginPath(); ctx.rect(0, patY, w, patH); ctx.clip()
+
+  // Tile 1: Clean horizontal stripes
+  ctx.fillStyle = pal[2]; ctx.fillRect(0, patY, tileW, patH)
+  ctx.fillStyle = pal[0]
   for (let s = 0; s < 5; s++) ctx.fillRect(0, patY + s * (patH / 5), tileW, patH / 10)
+
+  // Tile 2: Centered concentric circles
   ctx.fillStyle = pal[3]; ctx.fillRect(tileW, patY, tileW, patH)
-  ctx.beginPath(); ctx.arc(tileW * 1.5, patY + patH / 2, patH * 0.46, 0, Math.PI * 2); ctx.fillStyle = pal[1]; ctx.fill()
-  ctx.beginPath(); ctx.arc(tileW * 1.5, patY + patH / 2, patH * 0.21, 0, Math.PI * 2); ctx.fillStyle = pal[3]; ctx.fill()
+  ctx.beginPath(); ctx.arc(tileW * 1.5, patY + patH / 2, patH * 0.42, 0, Math.PI * 2); ctx.fillStyle = pal[1]; ctx.fill()
+  ctx.beginPath(); ctx.arc(tileW * 1.5, patY + patH / 2, patH * 0.19, 0, Math.PI * 2); ctx.fillStyle = pal[3]; ctx.fill()
+
+  // Tile 3: Crisp 45° split triangle
   ctx.fillStyle = pal[0]; ctx.fillRect(tileW * 2, patY, tileW, patH)
   ctx.beginPath(); ctx.moveTo(tileW * 2, patY + patH); ctx.lineTo(tileW * 2, patY); ctx.lineTo(tileW * 3, patY + patH); ctx.closePath(); ctx.fillStyle = pal[2]; ctx.fill()
-  ctx.fillStyle = pal[3]; ctx.fillRect(tileW * 3, patY, tileW, patH); ctx.fillStyle = pal[1]
-  for (let s = 0; s < 5; s++) ctx.fillRect(tileW * 3, patY + s * (patH / 5), tileW, patH / 10)
+
+  // Tile 4: Balanced dual half-arch
+  ctx.fillStyle = pal[3]; ctx.fillRect(tileW * 3, patY, tileW, patH)
+  ctx.beginPath(); ctx.arc(tileW * 3.5, patY + patH, Math.min(tileW, patH * 1.3) * 0.48, Math.PI, 0); ctx.closePath(); ctx.fillStyle = pal[1]; ctx.fill()
+
+  // Tile 5: Side semicircular arch
   ctx.fillStyle = pal[4]; ctx.fillRect(tileW * 4, patY, tileW, patH)
-  ctx.beginPath(); ctx.arc(tileW * 4, patY + patH / 2, patH * 0.5, -Math.PI / 2, Math.PI / 2); ctx.fillStyle = pal[2]; ctx.fill()
+  ctx.beginPath(); ctx.arc(tileW * 4, patY + patH / 2, patH * 0.5, -Math.PI / 2, Math.PI / 2); ctx.closePath(); ctx.fillStyle = pal[2]; ctx.fill()
+
+  // Tile 6: Corner diagonal + quarter circle
   ctx.fillStyle = pal[1]; ctx.fillRect(tileW * 5, patY, tileW, patH)
   ctx.beginPath(); ctx.moveTo(tileW * 5, patY); ctx.lineTo(w, patY); ctx.lineTo(w, patY + patH); ctx.closePath(); ctx.fillStyle = pal[3]; ctx.fill()
   ctx.beginPath(); ctx.arc(tileW * 5, patY + patH, patH * 0.65, -Math.PI / 2, 0); ctx.lineTo(tileW * 5, patY + patH); ctx.closePath(); ctx.fillStyle = pal[0]; ctx.fill()
@@ -250,17 +323,29 @@ function drawGeometricBottomStrip(ctx: CanvasRenderingContext2D, w: number, h: n
 
 function drawGeometricSideStrip(ctx: CanvasRenderingContext2D, h: number, patW: number, st: AssetState) {
   const tileH = h / 5
-  const pal = [st.themeColor, '#16a34a', '#22c55e', '#4ade80', '#15803d', '#0D5D20']
+  const pal = [
+    st.themeColor,
+    st.accentColor,
+    tintHex(st.accentColor, 0.25),
+    tintHex(st.accentColor, 0.55),
+    shadeHex(st.themeColor, 0.22),
+  ]
   ctx.save()
+  ctx.beginPath(); ctx.rect(0, 0, patW, h); ctx.clip()
+
   ctx.fillStyle = pal[2]; ctx.fillRect(0, 0, patW, tileH); ctx.fillStyle = pal[0]
   for (let s = 0; s < 5; s++) ctx.fillRect(0, s * (tileH / 5), patW, tileH / 10)
+
   ctx.fillStyle = pal[3]; ctx.fillRect(0, tileH, patW, tileH)
-  ctx.beginPath(); ctx.arc(patW / 2, tileH * 1.5, patW * 0.44, 0, Math.PI * 2); ctx.fillStyle = pal[1]; ctx.fill()
-  ctx.beginPath(); ctx.arc(patW / 2, tileH * 1.5, patW * 0.20, 0, Math.PI * 2); ctx.fillStyle = pal[3]; ctx.fill()
+  ctx.beginPath(); ctx.arc(patW / 2, tileH * 1.5, patW * 0.42, 0, Math.PI * 2); ctx.fillStyle = pal[1]; ctx.fill()
+  ctx.beginPath(); ctx.arc(patW / 2, tileH * 1.5, patW * 0.19, 0, Math.PI * 2); ctx.fillStyle = pal[3]; ctx.fill()
+
   ctx.fillStyle = pal[0]; ctx.fillRect(0, tileH * 2, patW, tileH)
   ctx.beginPath(); ctx.moveTo(0, tileH * 3); ctx.lineTo(0, tileH * 2); ctx.lineTo(patW, tileH * 3); ctx.closePath(); ctx.fillStyle = pal[2]; ctx.fill()
+
   ctx.fillStyle = pal[4]; ctx.fillRect(0, tileH * 3, patW, tileH)
-  ctx.beginPath(); ctx.arc(0, tileH * 3.5, Math.min(patW, tileH) * 0.56, -Math.PI / 2, Math.PI / 2); ctx.fillStyle = pal[2]; ctx.fill()
+  ctx.beginPath(); ctx.arc(0, tileH * 3.5, Math.min(patW, tileH) * 0.54, -Math.PI / 2, Math.PI / 2); ctx.closePath(); ctx.fillStyle = pal[2]; ctx.fill()
+
   ctx.fillStyle = pal[1]; ctx.fillRect(0, tileH * 4, patW, tileH)
   ctx.beginPath(); ctx.moveTo(0, tileH * 4); ctx.lineTo(patW, tileH * 4); ctx.lineTo(patW, h); ctx.closePath(); ctx.fillStyle = pal[3]; ctx.fill()
   ctx.beginPath(); ctx.arc(0, h, patW * 0.72, -Math.PI / 2, 0); ctx.lineTo(0, h); ctx.closePath(); ctx.fillStyle = pal[0]; ctx.fill()
@@ -456,14 +541,21 @@ function drawScallopSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
     ctx.globalAlpha = 1; ctx.shadowColor = 'transparent'
   }
 
-  const pts = 28
+  // Smooth scalloped wave rosette seal (curved lobes instead of sharp sawtooth spikes)
+  const lobes = 20
   ctx.beginPath()
-  for (let i = 0; i <= pts * 2; i++) {
-    const ang = (i * Math.PI) / pts
-    const rad = i % 2 === 0 ? r : r * 0.91
-    const px = cx + Math.cos(ang) * rad
-    const py = cy + Math.sin(ang) * rad
-    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py)
+  for (let i = 0; i < lobes; i++) {
+    const a1 = (i * 2 * Math.PI) / lobes
+    const aMid = ((i + 0.5) * 2 * Math.PI) / lobes
+    const a2 = ((i + 1) * 2 * Math.PI) / lobes
+    const x1 = cx + Math.cos(a1) * r * 0.91
+    const y1 = cy + Math.sin(a1) * r * 0.91
+    const xm = cx + Math.cos(aMid) * r * 1.04
+    const ym = cy + Math.sin(aMid) * r * 1.04
+    const x2 = cx + Math.cos(a2) * r * 0.91
+    const y2 = cy + Math.sin(a2) * r * 0.91
+    if (i === 0) ctx.moveTo(x1, y1)
+    ctx.quadraticCurveTo(xm, ym, x2, y2)
   }
   ctx.closePath()
   ctx.fillStyle = color; ctx.fill()
@@ -482,13 +574,13 @@ function drawScallopSeal(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
   const words = cleanLabel.split(/\s+/)
   if (words.length >= 2) {
     const mid = Math.ceil(words.length / 2)
-    ctx.font = FONT(700, 27 * k)
-    ctx.fillText(words.slice(0, mid).join(' '), cx, cy - 13 * k)
-    ctx.font = FONT(500, 20 * k)
-    ctx.fillText(words.slice(mid).join(' '), cx, cy + 16 * k)
+    ctx.font = FONT(700, 26 * k)
+    ctx.fillText(words.slice(0, mid).join(' '), cx, cy - 13 * k, r * 1.15)
+    ctx.font = FONT(500, 19 * k)
+    ctx.fillText(words.slice(mid).join(' '), cx, cy + 16 * k, r * 1.15)
   } else {
-    ctx.font = FONT(700, 25 * k)
-    ctx.fillText(cleanLabel, cx, cy + 1 * k)
+    ctx.font = FONT(700, 24 * k)
+    ctx.fillText(cleanLabel, cx, cy + 1 * k, r * 1.15)
   }
   ctx.restore()
 }
@@ -509,7 +601,7 @@ function drawTopClubBranding(
     ctx.drawImage(logoImg, lx, y + (logoBox - dh) / 2, dw, dh)
     lx += dw + 22 * k
   } else if (showDotsFallback) {
-    const dots = [st.accentColor, '#4ade80', st.themeColor]
+    const dots = [st.accentColor, tintHex(st.accentColor, 0.4), st.themeColor]
     dots.forEach((dc, idx) => { ctx.beginPath(); ctx.arc(lx + (12 + idx * 26) * k, y + logoBox * 0.34, 9 * k, 0, Math.PI * 2); ctx.fillStyle = dc; ctx.fill() })
     ctx.fillStyle = '#0f172a'; ctx.fillRect(lx, y + logoBox * 0.52, 118 * k, 10 * k)
     lx += 138 * k
@@ -521,13 +613,14 @@ function drawTopClubBranding(
   ctx.save()
   ctx.textAlign = 'left'; ctx.textBaseline = 'top'
   const metaLine = [showAddress ? st.clubAddress.trim() : '', st.clubEmail.trim()].filter(Boolean).join('  •  ')
-  ctx.fillStyle = fullBlack ? '#000000' : st.themeColor; ctx.font = FONT(700, (fullBlack ? 30 : 28) * k)
-  ctx.fillText(st.clubName, lx, y + logoBox * 0.08)
-  ctx.fillStyle = fullBlack ? '#000000' : '#52525b'; ctx.font = FONT(fullBlack ? 500 : 400, (fullBlack ? 19 : 17.5) * k)
-  ctx.fillText(st.clubSlogan, lx, y + logoBox * 0.43)
+  const availW = 920 * k
+  ctx.fillStyle = fullBlack ? '#000000' : st.themeColor
+  drawFittedText(ctx, st.clubName, lx, y + logoBox * 0.08, availW, fullBlack ? 30 : 28, 700, k, 'left', 'top', 17)
+  ctx.fillStyle = fullBlack ? '#000000' : '#52525b'
+  drawFittedText(ctx, st.clubSlogan, lx, y + logoBox * 0.44, availW, fullBlack ? 19 : 17.5, fullBlack ? 500 : 400, k, 'left', 'top', 12)
   if (metaLine) {
-    ctx.fillStyle = fullBlack ? '#000000' : '#475569'; ctx.font = FONT(500, (fullBlack ? 17.5 : 16) * k)
-    ctx.fillText(metaLine, lx, y + logoBox * 0.72)
+    ctx.fillStyle = fullBlack ? '#000000' : '#475569'
+    drawFittedText(ctx, metaLine, lx, y + logoBox * 0.72, availW, fullBlack ? 17.5 : 16, 500, k, 'left', 'top', 11)
   }
   ctx.restore()
 }
@@ -678,24 +771,25 @@ function renderAsset(
       // Top larger logo + 2-line Club Name & smaller Slogan ABOVE the green banner
       drawTopClubBranding(ctx, st, logoImg, 140 * k, 24 * k, 118 * k, k, false, false, true)
 
-      // Banner
+      // Banner with sleek dual top/bottom accent trim
       ctx.fillStyle = st.themeColor; ctx.fillRect(0, 162 * k, w, 175 * k)
+      ctx.fillStyle = tintHex(st.accentColor, 0.5); ctx.fillRect(0, 162 * k, w, 5 * k); ctx.fillRect(0, 332 * k, w, 5 * k)
 
       ctx.save()
-      ctx.fillStyle = '#ffffff'; ctx.font = FONT(700, 62 * k)
-      ctx.textAlign = 'left'; ctx.textBaseline = 'middle'
-      ctx.fillText(st.docTitle || 'সনদপত্র', 140 * k, 252 * k)
+      ctx.fillStyle = '#ffffff'
+      drawFittedText(ctx, st.docTitle || 'সনদপত্র', 140 * k, 250 * k, w - 580 * k, 62, 700, k, 'left', 'middle', 28)
       drawScallopSeal(ctx, w - 275 * k, 250 * k, 128 * k, st.sealText || 'BEST AWARD', st.themeColor, true, k)
 
       ctx.textBaseline = 'top'
-      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 26 * k)
-      ctx.fillText(st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', 140 * k, 396 * k)
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 92 * k)
-      ctx.fillText(st.recipientName, 138 * k, 456 * k)
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 38 * k)
-      const gCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 140 * k, 610 * k, w - 280 * k, 46 * k, 'left') + 20 * k : 0
+      ctx.fillStyle = '#000000'
+      drawFittedText(ctx, st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', 140 * k, 392 * k, w - 460 * k, 26, 500, k, 'left', 'top', 15)
+      drawFittedText(ctx, st.recipientName, 138 * k, 448 * k, w - 420 * k, 88, 700, k, 'left', 'top', 36)
+      ctx.fillStyle = st.accentColor; ctx.fillRect(140 * k, 566 * k, 260 * k, 5 * k)
+
+      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 36 * k)
+      const gCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 140 * k, 602 * k, w - 280 * k, 46 * k, 'left') + 20 * k : 0
       ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
-      drawWrappedText(ctx, st.description, 140 * k, 610 * k + gCourseH, w - 280 * k, 44 * k, 'left')
+      drawWrappedText(ctx, st.description, 140 * k, 602 * k + gCourseH, w - 280 * k, 44 * k, 'left')
 
       drawCertFooter(ctx, st, sig1Img, sig2Img, certId, 140 * k, w - 140 * k, w / 2, h - 295 * k, 275 * k, 36 * k, 118 * k, k)
       ctx.restore()
@@ -709,11 +803,18 @@ function renderAsset(
       ctx.save()
       ctx.strokeStyle = st.themeColor; ctx.lineWidth = 18 * k; ctx.strokeRect(44 * k, 44 * k, w - 88 * k, h - 88 * k)
       ctx.strokeStyle = st.accentColor; ctx.lineWidth = 4 * k; ctx.strokeRect(68 * k, 68 * k, w - 136 * k, h - 136 * k)
-      ctx.strokeStyle = st.themeColor; ctx.lineWidth = 2 * k; ctx.strokeRect(82 * k, 82 * k, w - 164 * k, h - 164 * k)
-      const cSize = 68 * k
+      ctx.strokeStyle = st.themeColor; ctx.lineWidth = 1.6 * k; ctx.strokeRect(82 * k, 82 * k, w - 164 * k, h - 164 * k)
+      // Elegant ornamental L-brackets + inner diamond medallions at all 4 corners
+      const arm = 76 * k
+      ctx.strokeStyle = st.themeColor; ctx.lineWidth = 5 * k
       ctx.fillStyle = st.accentColor
-      ;[[68 * k, 68 * k, 1, 1], [w - 68 * k, 68 * k, -1, 1], [68 * k, h - 68 * k, 1, -1], [w - 68 * k, h - 68 * k, -1, -1]].forEach(([cx, cy, dx, dy]) => {
-        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + dx * cSize, cy); ctx.lineTo(cx, cy + dy * cSize); ctx.closePath(); ctx.fill()
+      ;[[82 * k, 82 * k, 1, 1], [w - 82 * k, 82 * k, -1, 1], [82 * k, h - 82 * k, 1, -1], [w - 82 * k, h - 82 * k, -1, -1]].forEach(([cx, cy, dx, dy]) => {
+        ctx.beginPath()
+        ctx.moveTo(cx + dx * arm, cy + dy * 14 * k)
+        ctx.lineTo(cx + dx * 14 * k, cy + dy * 14 * k)
+        ctx.lineTo(cx + dx * 14 * k, cy + dy * arm)
+        ctx.stroke()
+        ctx.beginPath(); ctx.arc(cx + dx * 24 * k, cy + dy * 24 * k, 7 * k, 0, Math.PI * 2); ctx.fill()
       })
       ctx.restore()
 
@@ -728,18 +829,18 @@ function renderAsset(
         drawVectorClubEmblem(ctx, w / 2, 165 * k, 62 * k, st.themeColor)
       }
 
-      ctx.textAlign = 'center'; ctx.textBaseline = 'top'
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 34 * k); ctx.fillText(st.clubName, w / 2, 240 * k)
-      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 20.5 * k); ctx.fillText([st.clubSlogan.trim(), st.clubAddress.trim(), st.clubEmail.trim()].filter(Boolean).join('  •  '), w / 2, 282 * k)
+      ctx.fillStyle = '#000000'
+      drawFittedText(ctx, st.clubName, w / 2, 240 * k, w - 420 * k, 34, 700, k, 'center', 'top', 18)
+      drawFittedText(ctx, [st.clubSlogan.trim(), st.clubAddress.trim(), st.clubEmail.trim()].filter(Boolean).join('  •  '), w / 2, 284 * k, w - 420 * k, 20.5, 500, k, 'center', 'top', 12)
 
       roundRectPath(ctx, w / 2 - 320 * k, 332 * k, 640 * k, 68 * k, 34 * k)
       ctx.fillStyle = st.themeColor; ctx.fill(); ctx.strokeStyle = st.accentColor; ctx.lineWidth = 3 * k; ctx.stroke()
-      ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'middle'; ctx.font = FONT(700, 36 * k)
-      ctx.fillText(st.docTitle || 'সনদপত্র', w / 2, 367 * k)
+      ctx.fillStyle = '#ffffff'
+      drawFittedText(ctx, st.docTitle || 'সনদপত্র', w / 2, 366 * k, 580 * k, 36, 700, k, 'center', 'middle', 18)
 
-      ctx.textBaseline = 'top'
-      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 26 * k); ctx.fillText(st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', w / 2, 428 * k)
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 84 * k); ctx.fillText(st.recipientName, w / 2, 478 * k)
+      ctx.fillStyle = '#000000'
+      drawFittedText(ctx, st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', w / 2, 428 * k, w - 420 * k, 26, 500, k, 'center', 'top', 15)
+      drawFittedText(ctx, st.recipientName, w / 2, 476 * k, w - 340 * k, 82, 700, k, 'center', 'top', 32)
 
       ctx.strokeStyle = st.accentColor; ctx.lineWidth = 3 * k
       ctx.beginPath(); ctx.moveTo(w / 2 - 320 * k, 588 * k); ctx.lineTo(w / 2 + 320 * k, 588 * k); ctx.stroke()
@@ -758,23 +859,34 @@ function renderAsset(
     if (st.certDesign === 'geometric') {
       const k = w / 1754
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h)
+      drawGeometricStrip(ctx, w, 0, 22 * k, st)
       drawCenterWatermark(ctx, wmImg, logoImg, w / 2, h * 0.46, Math.min(w, h), st)
 
       drawTopClubBranding(ctx, st, logoImg, 130 * k, 72 * k, 118 * k, k, true, false, true)
 
       ctx.save()
       ctx.textAlign = 'left'; ctx.textBaseline = 'top'
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 92 * k); ctx.fillText(st.docTitle || 'সনদপত্র', 130 * k, 224 * k)
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 28 * k); ctx.fillText(st.docSubtitle || 'OF ACHIEVEMENT', 134 * k, 340 * k)
-      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 25 * k); ctx.fillText(st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', 134 * k, 388 * k)
+      ctx.fillStyle = st.themeColor
+      drawFittedText(ctx, st.docTitle || 'সনদপত্র', 130 * k, 224 * k, w - 550 * k, 90, 700, k, 'left', 'top', 42)
+      const hasSub = Boolean(st.docSubtitle.trim())
+      if (hasSub) {
+        ctx.fillStyle = '#000000'
+        drawFittedText(ctx, st.docSubtitle.trim(), 134 * k, 336 * k, w - 550 * k, 26, 700, k, 'left', 'top', 15)
+      }
+      ctx.fillStyle = '#000000'
+      drawFittedText(ctx, st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', 134 * k, hasSub ? 392 * k : 352 * k, w - 540 * k, 25, 500, k, 'left', 'top', 15)
 
-      drawScallopSeal(ctx, w - 290 * k, 290 * k, 126 * k, st.sealText || 'BEST AWARD', st.themeColor, true, k)
+      drawScallopSeal(ctx, w - 290 * k, 286 * k, 126 * k, st.sealText || 'BEST AWARD', st.themeColor, true, k)
 
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 82 * k); ctx.fillText(st.recipientName, 130 * k, 476 * k)
+      ctx.fillStyle = '#000000'
+      drawFittedText(ctx, st.recipientName, 130 * k, hasSub ? 466 * k : 434 * k, w - 340 * k, 80, 700, k, 'left', 'top', 32)
+      ctx.fillStyle = st.accentColor; ctx.fillRect(132 * k, hasSub ? 566 * k : 534 * k, 280 * k, 5 * k)
+
       ctx.fillStyle = '#000000'; ctx.font = FONT(700, 36 * k)
-      const geoCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 132 * k, 596 * k, w - 340 * k, 46 * k, 'left') + 20 * k : 0
+      const bodyStart = hasSub ? 598 * k : 566 * k
+      const geoCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 132 * k, bodyStart, w - 340 * k, 46 * k, 'left') + 20 * k : 0
       ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
-      drawWrappedText(ctx, st.description, 132 * k, 596 * k + geoCourseH, w - 340 * k, 44 * k, 'left')
+      drawWrappedText(ctx, st.description, 132 * k, bodyStart + geoCourseH, w - 340 * k, 44 * k, 'left')
 
       drawCertFooter(ctx, st, sig1Img, sig2Img, certId, 132 * k, w - 132 * k, w / 2, h - 335 * k, 275 * k, 36 * k, 118 * k, k)
       ctx.restore()
@@ -794,17 +906,27 @@ function renderAsset(
 
       ctx.save()
       ctx.textAlign = 'left'; ctx.textBaseline = 'top'
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 94 * k); ctx.fillText(st.docTitle || 'সনদপত্র', sx, 226 * k)
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 28 * k); ctx.fillText(st.docSubtitle || 'OF ACHIEVEMENT', sx + 4 * k, 344 * k)
-      ctx.fillStyle = '#000000'; ctx.font = FONT(500, 25 * k); ctx.fillText(st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', sx + 4 * k, 392 * k)
+      ctx.fillStyle = st.themeColor
+      drawFittedText(ctx, st.docTitle || 'সনদপত্র', sx, 226 * k, w - sx - 380 * k, 90, 700, k, 'left', 'top', 42)
+      const hasSub = Boolean(st.docSubtitle.trim())
+      if (hasSub) {
+        ctx.fillStyle = '#000000'
+        drawFittedText(ctx, st.docSubtitle.trim(), sx + 4 * k, 342 * k, w - sx - 380 * k, 26, 700, k, 'left', 'top', 15)
+      }
+      ctx.fillStyle = '#000000'
+      drawFittedText(ctx, st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', sx + 4 * k, hasSub ? 392 * k : 354 * k, w - sx - 380 * k, 25, 500, k, 'left', 'top', 15)
 
       drawScallopSeal(ctx, w - 250 * k, 295 * k, 126 * k, st.sealText || 'BEST AWARD', st.themeColor, true, k)
 
-      ctx.fillStyle = '#000000'; ctx.font = FONT(700, 82 * k); ctx.fillText(st.recipientName, sx, 480 * k)
+      ctx.fillStyle = '#000000'
+      drawFittedText(ctx, st.recipientName, sx, hasSub ? 472 * k : 438 * k, w - sx - 180 * k, 80, 700, k, 'left', 'top', 32)
+      ctx.fillStyle = st.accentColor; ctx.fillRect(sx + 2 * k, hasSub ? 570 * k : 538 * k, 260 * k, 5 * k)
+
       ctx.fillStyle = '#000000'; ctx.font = FONT(700, 36 * k)
-      const sideCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, sx + 2 * k, 602 * k, w - sx - 160 * k, 46 * k, 'left') + 20 * k : 0
+      const sideStart = hasSub ? 602 * k : 570 * k
+      const sideCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, sx + 2 * k, sideStart, w - sx - 160 * k, 46 * k, 'left') + 20 * k : 0
       ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
-      drawWrappedText(ctx, st.description, sx + 2 * k, 602 * k + sideCourseH, w - sx - 160 * k, 44 * k, 'left')
+      drawWrappedText(ctx, st.description, sx + 2 * k, sideStart + sideCourseH, w - sx - 160 * k, 44 * k, 'left')
 
       drawCertFooter(ctx, st, sig1Img, sig2Img, certId, sx, w - 115 * k, patW + (w - patW) / 2, h - 295 * k, 255 * k, 30 * k, 118 * k, k)
       ctx.restore()
@@ -828,10 +950,12 @@ function renderAsset(
     }
     ctx.restore()
 
-    // Crisp white inner sheet with green/slate border (NOT yellow!)
+    // Crisp white inner sheet with theme-matched double frame + corner circuit brackets
     roundRectPath(ctx, 72 * k, 72 * k, w - 144 * k, h - 144 * k, 24 * k)
     ctx.fillStyle = '#ffffff'; ctx.fill()
-    ctx.strokeStyle = '#bbf7d0'; ctx.lineWidth = 4 * k; ctx.stroke()
+    ctx.strokeStyle = tintHex(st.accentColor, 0.52); ctx.lineWidth = 5 * k; ctx.stroke()
+    roundRectPath(ctx, 88 * k, 88 * k, w - 176 * k, h - 176 * k, 16 * k)
+    ctx.strokeStyle = tintHex(st.themeColor, 0.72); ctx.lineWidth = 2 * k; ctx.stroke()
 
     drawCenterWatermark(ctx, wmImg, logoImg, w / 2, h / 2, Math.min(w, h), st)
     drawTopClubBranding(ctx, st, logoImg, 136 * k, 114 * k, 124 * k, k, false, false, true)
@@ -839,15 +963,18 @@ function renderAsset(
 
     ctx.save()
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'
-    ctx.fillStyle = '#000000'; ctx.font = FONT(700, 74 * k); ctx.fillText(st.docTitle || 'সনদপত্র', 136 * k, 268 * k)
-    ctx.fillStyle = st.themeColor; ctx.fillRect(136 * k, 364 * k, 180 * k, 6 * k)
-    ctx.fillStyle = '#000000'; ctx.font = FONT(500, 26 * k); ctx.fillText(st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', 136 * k, 392 * k)
+    ctx.fillStyle = '#000000'
+    drawFittedText(ctx, st.docTitle || 'সনদপত্র', 136 * k, 268 * k, w - 580 * k, 74, 700, k, 'left', 'top', 32)
+    ctx.fillStyle = st.themeColor; ctx.fillRect(136 * k, 362 * k, 200 * k, 6 * k)
+    ctx.fillStyle = '#000000'
+    drawFittedText(ctx, st.introLabel || 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', 136 * k, 388 * k, w - 540 * k, 26, 500, k, 'left', 'top', 15)
 
-    ctx.fillStyle = '#000000'; ctx.font = FONT(700, 88 * k); ctx.fillText(st.recipientName, 136 * k, 446 * k)
+    drawFittedText(ctx, st.recipientName, 136 * k, 444 * k, w - 340 * k, 84, 700, k, 'left', 'top', 34)
+    ctx.fillStyle = st.accentColor; ctx.fillRect(136 * k, 550 * k, 260 * k, 4 * k)
     ctx.fillStyle = '#000000'; ctx.font = FONT(700, 36 * k)
-    const tcCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 136 * k, 586 * k, w - 280 * k, 46 * k, 'left') + 20 * k : 0
+    const tcCourseH = st.courseTitle.trim() ? drawWrappedText(ctx, st.courseTitle, 136 * k, 582 * k, w - 280 * k, 46 * k, 'left') + 20 * k : 0
     ctx.fillStyle = '#000000'; ctx.font = FONT(500, 28 * k)
-    drawWrappedText(ctx, st.description, 136 * k, 586 * k + tcCourseH, w - 280 * k, 44 * k, 'left')
+    drawWrappedText(ctx, st.description, 136 * k, 582 * k + tcCourseH, w - 280 * k, 44 * k, 'left')
 
     drawCertFooter(ctx, st, sig1Img, sig2Img, certId, 136 * k, w - 136 * k, w / 2, h - 310 * k, 275 * k, 36 * k, 118 * k, k)
     ctx.restore()
@@ -874,13 +1001,10 @@ function renderAsset(
         ctx.drawImage(logoImg, tx, 88 * k - (logoImg.naturalHeight * sc) / 2, logoImg.naturalWidth * sc, logoImg.naturalHeight * sc)
         tx += logoImg.naturalWidth * sc + 14 * k
       }
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 18.5 * k); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'
-      ctx.fillText(st.clubName, tx, 64 * k)
-      ctx.fillStyle = '#64748b'; ctx.font = FONT(400, 13 * k)
-      ctx.fillText(st.clubSlogan, tx, 90 * k)
+      ctx.fillStyle = st.themeColor; drawFittedText(ctx, st.clubName, tx, 64 * k, 590 * k - tx, 18.5, 700, k, 'left', 'middle', 12)
+      ctx.fillStyle = '#64748b'; drawFittedText(ctx, st.clubSlogan, tx, 90 * k, 590 * k - tx, 13, 400, k, 'left', 'middle', 9.5)
       if (st.clubEmail.trim()) {
-        ctx.fillStyle = st.themeColor; ctx.font = FONT(500, 13 * k)
-        ctx.fillText(st.clubEmail.trim(), tx, 114 * k)
+        ctx.fillStyle = st.themeColor; drawFittedText(ctx, st.clubEmail.trim(), tx, 114 * k, 590 * k - tx, 13, 500, k, 'left', 'middle', 9.5)
       }
       ctx.restore()
 
@@ -892,15 +1016,17 @@ function renderAsset(
 
       drawCenterWatermark(ctx, wmImg, logoImg, cx + cw / 2, cy + ch / 2, cw, st)
 
+      // Keep text strictly <= 405*k wide so it never crosses into circular portrait halo at x = 553*k!
+      const safeQuoteW = 408 * k
       ctx.save()
       ctx.fillStyle = '#d97706'; ctx.font = `700 ${110 * k}px Georgia, serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top'
       ctx.fillText('“', cx + 46 * k, cy + 52 * k)
-      ctx.fillStyle = '#1f2937'; ctx.font = FONT(400, 28 * k)
-      drawWrappedText(ctx, st.description, cx + 52 * k, cy + 150 * k, cw - 125 * k, 44 * k, 'left')
+      ctx.fillStyle = '#1f2937'; ctx.font = FONT(400, 27 * k)
+      drawWrappedText(ctx, st.description, cx + 52 * k, cy + 150 * k, safeQuoteW, 43 * k, 'left')
 
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 32 * k); ctx.fillText(st.recipientName, cx + 52 * k, cy + ch - 160 * k)
+      ctx.fillStyle = st.themeColor; drawFittedText(ctx, st.recipientName, cx + 52 * k, cy + ch - 160 * k, safeQuoteW, 30, 700, k, 'left', 'top', 16)
       ctx.fillStyle = '#52525b'; ctx.font = FONT(400, 21 * k)
-      drawWrappedText(ctx, st.courseTitle, cx + 52 * k, cy + ch - 114 * k, cw - 120 * k, 28 * k, 'left')
+      drawWrappedText(ctx, st.courseTitle, cx + 52 * k, cy + ch - 114 * k, safeQuoteW, 28 * k, 'left')
       ctx.restore()
 
       const hx = 785 * k, hy = 585 * k
@@ -925,10 +1051,10 @@ function renderAsset(
       ctx.save()
       roundRectPath(ctx, 76 * k, barY, barW, barH, 33 * k); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.clip()
       ctx.fillStyle = '#d97706'; ctx.fillRect(76 * k, barY, lw, barH)
-      ctx.fillStyle = '#ffffff'; ctx.font = FONT(700, 22 * k); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-      ctx.fillText(st.bottomTag || '#CPIHighTechClub', 76 * k + lw / 2, barY + barH / 2 + 1 * k)
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 20 * k)
-      ctx.fillText(st.bottomHandles || st.clubSlogan, 76 * k + lw + (barW - lw) / 2, barY + barH / 2 + 1 * k)
+      ctx.fillStyle = '#ffffff'
+      drawFittedText(ctx, st.bottomTag || '#CPIHighTechClub', 76 * k + lw / 2, barY + barH / 2 + 1 * k, lw - 32 * k, 22, 700, k, 'center', 'middle', 12)
+      ctx.fillStyle = st.themeColor
+      drawFittedText(ctx, st.bottomHandles || st.clubSlogan, 76 * k + lw + (barW - lw) / 2, barY + barH / 2 + 1 * k, barW - lw - 40 * k, 20, 700, k, 'center', 'middle', 11)
       ctx.restore()
       return
     }
@@ -951,9 +1077,9 @@ function renderAsset(
       ctx.fillStyle = '#1e293b'; ctx.font = FONT(400, 26 * k)
       drawWrappedText(ctx, st.description, 118 * k, startY + 120 * k, w - 236 * k, 46 * k, 'left')
 
-      const footY = h - 245 * k
-      ctx.fillStyle = '#334155'; ctx.font = FONT(700, 21 * k); ctx.fillText(st.dateText, 118 * k, footY + 75 * k)
-      drawSignature(ctx, sig1Img, w - 418 * k, footY - 30 * k, 290 * k, 150 * k, st.signer1Name, st.signer1Role, '#0f172a', 'left', k)
+      const footY = h - 255 * k
+      ctx.fillStyle = '#334155'; ctx.font = FONT(700, 21 * k); ctx.fillText(`তারিখ: ${st.dateText}`, 118 * k, footY + 95 * k)
+      drawSignature(ctx, sig1Img, w - 418 * k, footY - 30 * k, 300 * k, 155 * k, st.signer1Name, st.signer1Role, '#0f172a', 'center', k)
       ctx.restore()
       drawGeometricStrip(ctx, w, h - 76 * k, 76 * k, st)
       return
@@ -975,8 +1101,8 @@ function renderAsset(
       ctx.beginPath(); ctx.moveTo(w / 2 - tw / 2, bodyStart + 72 * k); ctx.lineTo(w / 2 + tw / 2, bodyStart + 72 * k); ctx.stroke()
 
       ctx.textAlign = 'left'
-      ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 36 * k); ctx.fillText(st.recipientName, 100 * k, bodyStart + 125 * k)
-      ctx.fillStyle = '#334155'; ctx.font = FONT(700, 23 * k); ctx.fillText(st.courseTitle, 100 * k, bodyStart + 178 * k)
+      ctx.fillStyle = st.themeColor; drawFittedText(ctx, st.recipientName, 100 * k, bodyStart + 125 * k, w - 200 * k, 36, 700, k, 'left', 'top', 18)
+      ctx.fillStyle = '#334155'; drawFittedText(ctx, st.courseTitle, 100 * k, bodyStart + 178 * k, w - 200 * k, 23, 700, k, 'left', 'top', 14)
       ctx.fillStyle = '#1f2937'; ctx.font = FONT(400, 26 * k)
       drawWrappedText(ctx, st.description, 100 * k, bodyStart + 245 * k, w - 200 * k, 46 * k, 'left')
 
@@ -1006,8 +1132,8 @@ function renderAsset(
     if (st.issueId.trim()) ctx.fillText(`স্মারক: ${st.issueId}`, 100 * k, 350 * k)
     ctx.textAlign = 'right'; ctx.fillText(`তারিখ: ${st.dateText}`, w - 100 * k, 350 * k)
 
-    ctx.textAlign = 'left'; ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 42 * k); ctx.fillText(st.recipientName, 100 * k, 430 * k)
-    ctx.fillStyle = '#18181b'; ctx.font = FONT(700, 24 * k); ctx.fillText(st.courseTitle, 100 * k, 488 * k)
+    ctx.textAlign = 'left'; ctx.fillStyle = st.themeColor; drawFittedText(ctx, st.recipientName, 100 * k, 430 * k, w - 200 * k, 42, 700, k, 'left', 'top', 20)
+    ctx.fillStyle = '#18181b'; drawFittedText(ctx, st.courseTitle, 100 * k, 488 * k, w - 200 * k, 24, 700, k, 'left', 'top', 14)
     ctx.fillStyle = '#27272a'; ctx.font = FONT(400, 25 * k)
     drawWrappedText(ctx, st.description, 100 * k, 565 * k, w - 200 * k, 44 * k, 'left')
 
@@ -1069,9 +1195,9 @@ function renderAsset(
     ctx.fillStyle = '#334155'; ctx.font = FONT(400, 25 * k)
     drawWrappedText(ctx, st.description, 118 * k, bodyY, w - 236 * k, 44 * k, 'left')
 
-    const footY = h - 245 * k
-    ctx.fillStyle = '#334155'; ctx.font = FONT(700, 21 * k); ctx.fillText(st.dateText, 118 * k, footY + 75 * k)
-    drawSignature(ctx, sig1Img, w - 418 * k, footY - 40 * k, 290 * k, 155 * k, st.signer1Name, st.signer1Role, '#0f172a', 'left', k)
+    const footY = h - 255 * k
+    ctx.fillStyle = '#334155'; ctx.font = FONT(700, 21 * k); ctx.fillText(`তারিখ: ${st.dateText}`, 118 * k, footY + 95 * k)
+    drawSignature(ctx, sig1Img, w - 418 * k, footY - 30 * k, 300 * k, 155 * k, st.signer1Name, st.signer1Role, '#0f172a', 'center', k)
     ctx.restore()
 
     drawGeometricStrip(ctx, w, h - 76 * k, 76 * k, st)
@@ -1107,18 +1233,22 @@ function renderAsset(
       tx += lSize + 24 * k
     }
 
-    ctx.textAlign = 'left'; ctx.textBaseline = 'top'
-    ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 32 * k); ctx.fillText(st.clubName, tx, ly + 16 * k)
-    ctx.fillStyle = '#475569'; ctx.font = FONT(400, 19 * k); ctx.fillText(st.clubSlogan, tx, ly + 64 * k)
-    ctx.fillStyle = '#64748b'; ctx.font = FONT(400, 17 * k); ctx.fillText([st.clubAddress.trim(), st.clubEmail.trim()].filter(Boolean).join('  •  '), tx, ly + 94 * k)
-
     // Sleek Urgent Badge with Flaticon Megaphone on top-right
-    const badgeW = 278 * k, badgeH = 62 * k, bx = w - 84 * k - badgeW, by = 96 * k
+    const badgeLabel = (st.docTitle || 'জরুরি বিজ্ঞপ্তি').trim()
+    ctx.font = FONT(700, 23 * k)
+    const badgeW = Math.max(250 * k, Math.min(360 * k, ctx.measureText(badgeLabel).width + 104 * k))
+    const badgeH = 62 * k, bx = w - 84 * k - badgeW, by = 96 * k
     roundRectPath(ctx, bx, by, badgeW, badgeH, 31 * k)
     ctx.fillStyle = st.themeColor; ctx.fill()
     drawFlaticon(ctx, 'megaphone', bx + 40 * k, by + badgeH / 2, 26 * k, '#ffffff')
-    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'
-    ctx.font = FONT(700, 23 * k); ctx.fillText(st.docTitle || 'জরুরি বিজ্ঞপ্তি', bx + 70 * k, by + badgeH / 2 + 1 * k)
+    ctx.fillStyle = '#ffffff'
+    drawFittedText(ctx, badgeLabel, bx + 70 * k, by + badgeH / 2 + 1 * k, badgeW - 92 * k, 23, 700, k, 'left', 'middle', 14)
+
+    const headMaxW = bx - tx - 26 * k
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top'
+    ctx.fillStyle = st.themeColor; drawFittedText(ctx, st.clubName, tx, ly + 16 * k, headMaxW, 32, 700, k, 'left', 'top', 17)
+    ctx.fillStyle = '#475569'; drawFittedText(ctx, st.clubSlogan, tx, ly + 64 * k, headMaxW, 19, 400, k, 'left', 'top', 12)
+    ctx.fillStyle = '#64748b'; drawFittedText(ctx, [st.clubAddress.trim(), st.clubEmail.trim()].filter(Boolean).join('  •  '), tx, ly + 94 * k, headMaxW, 17, 400, k, 'left', 'top', 11)
 
     // Clean divider + Metadata row
     ctx.fillStyle = st.themeColor; ctx.fillRect(84 * k, 254 * k, w - 168 * k, 4 * k)
@@ -1138,13 +1268,20 @@ function renderAsset(
     ctx.save()
     let bodyY = 380 * k
     if (st.courseTitle.trim()) {
-      roundRectPath(ctx, 84 * k, 372 * k, w - 168 * k, 88 * k, 10 * k)
-      ctx.fillStyle = st.themeColor + '0d'; ctx.fill()
-      ctx.fillStyle = st.themeColor; ctx.fillRect(84 * k, 372 * k, 8 * k, 88 * k)
+      ctx.font = FONT(700, 26 * k)
+      const subLines = wrapText(ctx, `বিষয়ঃ  ${st.courseTitle}`, w - 228 * k)
+      const subTextH = subLines.length * 36 * k
+      const subBoxH = Math.max(84 * k, subTextH + 40 * k)
+      ctx.save()
+      roundRectPath(ctx, 84 * k, 372 * k, w - 168 * k, subBoxH, 10 * k)
+      ctx.fillStyle = tintHex(st.themeColor, 0.94); ctx.fill()
+      ctx.clip()
+      ctx.fillStyle = st.themeColor; ctx.fillRect(84 * k, 372 * k, 8 * k, subBoxH)
+      ctx.restore()
       ctx.textAlign = 'left'; ctx.textBaseline = 'top'
       ctx.fillStyle = st.themeColor; ctx.font = FONT(700, 26 * k)
-      bodyY = 372 * k + drawWrappedText(ctx, `বিষয়ঃ  ${st.courseTitle}`, 114 * k, 396 * k, w - 228 * k, 36 * k, 'left') + 64 * k
-      bodyY = Math.max(bodyY, 500 * k)
+      drawWrappedText(ctx, `বিষয়ঃ  ${st.courseTitle}`, 114 * k, 394 * k, w - 228 * k, 36 * k, 'left')
+      bodyY = 372 * k + subBoxH + 34 * k
     }
 
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'
@@ -1204,7 +1341,7 @@ function renderAsset(
 }
 
 const DEFAULT_TITLES: Record<AssetCategory, { docTitle: string; docSubtitle: string; introLabel: string; sealText: string }> = {
-  certificate: { docTitle: 'সনদপত্র', docSubtitle: 'OF ACHIEVEMENT', introLabel: 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', sealText: 'BEST AWARD' },
+  certificate: { docTitle: 'সনদপত্র', docSubtitle: '', introLabel: 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,', sealText: 'BEST AWARD' },
   testimonial: { docTitle: 'প্রত্যয়নপত্র / TESTIMONIAL', docSubtitle: '', introLabel: '', sealText: 'VERIFIED' },
   notice: { docTitle: 'নোটিশ', docSubtitle: '', introLabel: '', sealText: 'OFFICIAL' },
 }
@@ -1272,7 +1409,11 @@ export function Assets() {
 
   const [st, setSt] = useState<AssetState>(() => {
     const d = loadDraft(ASSETS_DRAFT_KEY, createDefaultState())
-    return d.introLabel === 'THIS CERTIFICATE IS PRESENTED TO' ? { ...d, introLabel: 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,' } : d
+    return {
+      ...d,
+      introLabel: d.introLabel === 'THIS CERTIFICATE IS PRESENTED TO' ? 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে,' : d.introLabel,
+      docSubtitle: d.docSubtitle === 'OF ACHIEVEMENT' ? '' : d.docSubtitle,
+    }
   })
 
   const previewRef = useRef<HTMLCanvasElement>(null)
@@ -1332,15 +1473,7 @@ export function Assets() {
   }, [st])
 
   useEffect(() => {
-    Promise.all([
-      document.fonts?.load('400 24px "DM Sans"'),
-      document.fonts?.load('500 24px "DM Sans"'),
-      document.fonts?.load('700 24px "DM Sans"'),
-      document.fonts?.load('400 24px "Siyam Rupali"'),
-      document.fonts?.load('700 24px "Siyam Rupali"'),
-      document.fonts?.load('400 36px "uicons-solid-rounded"'),
-      document.fonts?.ready,
-    ]).then(() => setFontsReady(true)).catch(() => setFontsReady(true))
+    ensureAssetsFonts().then(() => setFontsReady(true)).catch(() => setFontsReady(true))
 
     api('/site', { force: true }).then(d => {
       const liveLogo = d?.logo || d?.favicon || ''
@@ -1386,15 +1519,7 @@ export function Assets() {
   }
 
   const ensureExportAssets = async () => {
-    await Promise.all([
-      document.fonts?.load('400 24px "Siyam Rupali"', 'অআক'),
-      document.fonts?.load('700 24px "Siyam Rupali"', 'অআক'),
-      document.fonts?.load('400 24px "DM Sans"'),
-      document.fonts?.load('500 24px "DM Sans"'),
-      document.fonts?.load('700 24px "DM Sans"'),
-      document.fonts?.load('400 36px "uicons-solid-rounded"'),
-      document.fonts?.ready,
-    ])
+    await ensureAssetsFonts()
     return Promise.all([
       logoImg ? Promise.resolve(logoImg) : loadImage(st.logoUrl),
       logo2Img ? Promise.resolve(logo2Img) : loadImage(st.logo2Url),

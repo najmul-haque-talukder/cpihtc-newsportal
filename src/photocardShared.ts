@@ -1,6 +1,36 @@
 import { CardState } from './photocardTypes'
 
-export const FONT = (w: number, sz: number) => `${w} ${sz}px "DM Sans", "Siyam Rupali", sans-serif`
+export const FONT = (w: number, sz: number) => `${w} ${sz}px "Li Ador Noirrit", "DM Sans", sans-serif`
+
+let _pcFontsLoaded = false
+export async function ensureNoirritFonts() {
+  if (typeof document === 'undefined') return
+  if (!_pcFontsLoaded && typeof FontFace !== 'undefined') {
+    _pcFontsLoaded = true
+    const defs: [string, string][] = [
+      ['400', '/fonts/li-ador-regular.ttf'],
+      ['500', '/fonts/li-ador-semibold.ttf'],
+      ['600', '/fonts/li-ador-semibold.ttf'],
+      ['700', '/fonts/li-ador-bold.ttf'],
+    ]
+    await Promise.all(
+      defs.map(async ([weight, url]) => {
+        try {
+          const face = new FontFace('Li Ador Noirrit', `url(${url})`, { weight })
+          const loaded = await face.load()
+          document.fonts.add(loaded)
+        } catch { }
+      })
+    )
+  }
+  await Promise.all([
+    document.fonts?.load('400 28px "Li Ador Noirrit"', 'অআক'),
+    document.fonts?.load('600 28px "Li Ador Noirrit"', 'অআক'),
+    document.fonts?.load('700 28px "Li Ador Noirrit"', 'অআক'),
+    document.fonts?.load('700 24px "DM Sans"'),
+    document.fonts?.ready,
+  ]).catch(() => { })
+}
 
 export function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   const rad = Math.max(0, Math.min(r, w / 2, h / 2))
@@ -447,17 +477,8 @@ export function renderHeadlineBlock(
 ) {
   if (!st.headline.trim()) return 0
   const align = opts.align || 'center'
-  const onLight = Boolean(opts.onLightBg)
-  const baseColor = opts.baseOverride || (
-    onLight
-      ? (isLightHex(st.headlineColor) ? '#0f172a' : st.headlineColor)
-      : (!isLightHex(st.headlineColor) ? '#fde047' : st.headlineColor)
-  )
-  const hlTextColor = st.highlightStyle === 'text'
-    ? (onLight
-      ? (isLightHex(st.highlightColor) ? st.themeColor : st.highlightColor)
-      : (!isLightHex(st.highlightColor) ? '#ffffff' : st.highlightColor))
-    : st.highlightColor
+  const baseColor = opts.baseOverride || st.headlineColor
+  const hlTextColor = st.highlightColor
 
   ctx.save()
   let fSize = Math.min(opts.maxFont ?? st.headlineSize, st.headlineSize) * k
