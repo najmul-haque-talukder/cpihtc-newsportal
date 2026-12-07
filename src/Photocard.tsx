@@ -17,6 +17,7 @@ import {
   drawFittedLine,
   drawLogoOrText,
   ensureNoirritFonts,
+  isLightHex,
   renderHeadlineBlock,
   roundRectPath,
 } from './photocardShared'
@@ -530,15 +531,23 @@ export function Photocard() {
     accentColor: '#15803d',
   })
 
-  const [st, setSt] = useState<CardState>(() => {
-    const loaded = loadDraft(PHOTOCARD_DRAFT_KEY, createDefaultState())
-    return TEMPLATES.some(t => t.id === loaded.template) ? loaded : { ...loaded, template: 'split' }
-  })
+  const LIGHT_BG_TEMPLATES = new Set(['quote', 'editorial', 'milestone', 'congrats', 'heritage-stamp'])
+  const normalizeDraftColors = (draft: CardState): CardState => {
+    const validTpl = TEMPLATES.some(t => t.id === draft.template) ? draft.template : 'split'
+    const isLight = LIGHT_BG_TEMPLATES.has(validTpl)
+    let { headlineColor, highlightColor } = draft
+    if (isLight && headlineColor.toLowerCase() === '#fde047' && highlightColor.toLowerCase() === '#ffffff') {
+      headlineColor = '#0f172a'
+      highlightColor = draft.themeColor || '#0D5D20'
+    }
+    return { ...draft, template: validTpl, headlineColor, highlightColor }
+  }
+
+  const [st, setSt] = useState<CardState>(() => normalizeDraftColors(loadDraft(PHOTOCARD_DRAFT_KEY, createDefaultState())))
 
   const previewRef = useRef<HTMLCanvasElement>(null)
   const headlineRef = useRef<HTMLTextAreaElement>(null)
   const userEditedLogo = useRef(Boolean(st.logoUrl && st.logoUrl !== initialWebLogo))
-  const userEditedColor = useRef(false)
   const [webLogo, setWebLogo] = useState<string>(initialWebLogo)
   const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null)
   const [photoImg, setPhotoImg] = useState<HTMLImageElement | null>(null)
@@ -546,23 +555,24 @@ export function Photocard() {
   const [fontsReady, setFontsReady] = useState(false)
   const [busy, setBusy] = useState<'png' | 'jpg' | null>(null)
 
-  const LIGHT_BG_TEMPLATES = new Set(['quote', 'editorial', 'milestone', 'congrats', 'heritage-stamp'])
-  const set = <K extends keyof CardState>(k: K, v: CardState[K]) => {
-    if (k === 'headlineColor' || k === 'highlightColor') userEditedColor.current = true
-    setSt(prev => ({ ...prev, [k]: v }))
-  }
+  const set = <K extends keyof CardState>(k: K, v: CardState[K]) => setSt(prev => ({ ...prev, [k]: v }))
   const selectTemplate = (tplId: CardState['template']) => {
     setSt(prev => {
-      if (userEditedColor.current) return { ...prev, template: tplId }
       const toLight = LIGHT_BG_TEMPLATES.has(tplId)
-      const fromLight = LIGHT_BG_TEMPLATES.has(prev.template)
-      if (toLight === fromLight) return { ...prev, template: tplId }
-      return {
-        ...prev,
-        template: tplId,
-        headlineColor: toLight ? '#0f172a' : '#fde047',
-        highlightColor: toLight ? prev.themeColor : '#ffffff',
+      const next: CardState = { ...prev, template: tplId }
+      if (toLight && isLightHex(prev.headlineColor)) {
+        next.headlineColor = '#0f172a'
+      } else if (!toLight && !isLightHex(prev.headlineColor)) {
+        next.headlineColor = '#fde047'
       }
+      if (prev.highlightStyle === 'text') {
+        if (toLight && isLightHex(prev.highlightColor)) {
+          next.highlightColor = prev.themeColor || '#0D5D20'
+        } else if (!toLight && !isLightHex(prev.highlightColor)) {
+          next.highlightColor = '#ffffff'
+        }
+      }
+      return next
     })
   }
 
@@ -607,7 +617,6 @@ export function Photocard() {
   const resetDesign = () => {
     clearDraft(PHOTOCARD_DRAFT_KEY)
     userEditedLogo.current = false
-    userEditedColor.current = false
     setSt(createDefaultState(webLogo))
     toast('ডিফল্ট ডিজাইন ফিরিয়ে আনা হয়েছে')
   }
@@ -751,7 +760,6 @@ export function Photocard() {
                     key={p.id}
                     type="button"
                     onClick={() => {
-                      userEditedColor.current = false
                       setSt(prev => ({ ...prev, ...p.patch }))
                       toast(`“${p.label}” প্রিসেট সেট হয়েছে`)
                     }}
@@ -990,7 +998,13 @@ export function Photocard() {
                 <button
                   key={t.name}
                   type="button"
-                  onClick={() => setSt(prev => ({ ...prev, themeColor: t.theme, accentColor: t.accent }))}
+                  onClick={() => setSt(prev => ({
+                    ...prev,
+                    themeColor: t.theme,
+                    accentColor: t.accent,
+                    ...(LIGHT_BG_TEMPLATES.has(prev.template) && prev.highlightColor === prev.themeColor ? { highlightColor: t.theme } : {}),
+                    ...(prev.bottomBarColor === prev.themeColor ? { bottomBarColor: t.theme } : {}),
+                  }))}
                   className={'px-3 py-1.5 text-xs border inline-flex items-center gap-1.5 ' + (st.themeColor === t.theme ? 'border-ink font-bold bg-off' : 'border-line')}
                 >
                   <span className="w-3 h-3 rounded-full inline-block" style={{ background: t.theme }} />
