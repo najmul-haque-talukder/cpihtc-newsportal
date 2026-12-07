@@ -324,7 +324,7 @@ api.post('/admin/certificates/issue', wrap(async (req, res) => {
     res.json({ ok: true, count: ops.length })
 }))
 api.get('/admin/certificates', wrap(async (req, res) => {
-    const rows = await Certificate.find().sort({ created_at: -1 }).limit(200).lean()
+    const rows = await Certificate.find().sort({ created_at: -1 }).limit(500).lean()
     res.json(rows.map(certOut))
 }))
 api.patch('/admin/certificates/:id/status', wrap(async (req, res) => {

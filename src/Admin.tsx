@@ -64,12 +64,13 @@ export function Admin() {
     ['cats', 'বিভাগ', 'folder'],
     ['about', 'আমাদের সম্পর্কে', 'info'],
     ['ad', 'লোগো ও বিজ্ঞাপন', 'megaphone'],
+    ['certificates', 'সনদ ও বৈধতা', 'shield-check'],
     ['committee', 'কমিটি', 'shield']
   ]
   return <div className="max-w-6xl mx-auto px-4 py-4"><div className="flex flex-wrap justify-between items-center gap-3 border-b-2 border-ink pb-3 mb-4"><h1 className="text-2xl sm:text-3xl font-bold text-red">প্রশাসনিক প্যানেল</h1>
     <span className="flex flex-wrap gap-2 sm:gap-3"><Link className="btn2 text-sm inline-flex items-center gap-1.5" to="/"><Fi n="globe" />সাইট দেখুন</Link><button className="btn2 text-sm inline-flex items-center gap-1.5" onClick={out}><Fi n="sign-out-alt" />বের হোন</button></span></div>
     <div className="flex gap-1.5 sm:gap-2 flex-wrap mb-6">{tabs.map(([k, l, ic]) => <button key={k} onClick={() => setTab(k)} className={'px-2.5 sm:px-3 py-1.5 sm:py-1 text-sm sm:text-base border inline-flex items-center gap-1.5 ' + (tab === k ? 'bg-red text-white border-red' : 'border-line')}><Fi n={ic} />{l}</button>)}</div>
-    {tab === 'home' ? <Stats go={setTab} /> : tab === 'cats' ? <Cats /> : tab === 'about' ? <AboutEditor /> : tab === 'ad' ? <AdEditor /> : <Manager key={tab} t={tab} />}</div>
+    {tab === 'home' ? <Stats go={setTab} /> : tab === 'cats' ? <Cats /> : tab === 'about' ? <AboutEditor /> : tab === 'ad' ? <AdEditor /> : tab === 'certificates' ? <CertificateManager /> : <Manager key={tab} t={tab} />}</div>
 }
 
 function Stats({ go }: any) {
@@ -93,8 +94,198 @@ function Stats({ go }: any) {
       </div>
     )}
     <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">{L.map(([l, v]: any) => <div key={l} className="border border-line p-3 sm:p-4"><p className="text-2xl sm:text-4xl font-bold text-red">{(v ?? 0).toLocaleString('bn-BD')}</p><p className="text-sm sm:text-base text-mute">{l}</p></div>)}</div>
-    <h2 className="text-xl font-bold mt-8 mb-2 border-b border-line">দ্রুত কাজ</h2><div className="flex gap-2.5 flex-wrap"><button className="btn inline-flex items-center gap-1.5" onClick={() => go('journal_entries')}><Fi n="plus" />নতুন সংবাদ</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('writings')}><Fi n="feather" />নতুন লেখালেখি / কবিতা</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('talents')}><Fi n="award" />নতুন ট্যালেন্ট / দক্ষতা</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('alumni')}><Fi n="graduation" />নতুন অ্যালামনাই</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('people')}><Fi n="plus" />নতুন সদস্য/ব্যক্তিত্ব</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('memories')}><Fi n="plus" />নতুন গ্যালারি</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('committee')}><Fi n="shield" />নতুন কমিটি সদস্য</button></div>
+    <h2 className="text-xl font-bold mt-8 mb-2 border-b border-line">দ্রুত কাজ</h2><div className="flex gap-2.5 flex-wrap"><button className="btn inline-flex items-center gap-1.5" onClick={() => go('journal_entries')}><Fi n="plus" />নতুন সংবাদ</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('writings')}><Fi n="feather" />নতুন লেখালেখি / কবিতা</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('talents')}><Fi n="award" />নতুন ট্যালেন্ট / দক্ষতা</button><button className="btn inline-flex items-center gap-1.5" onClick={() => go('alumni')}><Fi n="graduation" />নতুন অ্যালামনাই</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('people')}><Fi n="plus" />নতুন সদস্য/ব্যক্তিত্ব</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('memories')}><Fi n="plus" />নতুন গ্যালারি</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('certificates')}><Fi n="shield-check" />সনদ ও বৈধতা</button><button className="btn2 inline-flex items-center gap-1.5" onClick={() => go('committee')}><Fi n="shield" />নতুন কমিটি সদস্য</button></div>
     <h2 className="text-xl font-bold mt-8 mb-2 border-b border-line">সাম্প্রতিক কার্যকলাপ</h2>{rec?.map((r: any) => <p key={r.id}>{r.title} <span className="text-mute text-sm">— {dt(r.updated_at)}</span></p>)}</div>
+}
+
+function CertificateManager() {
+  const [rows, setRows] = useState<any[] | null>(null)
+  const [q, setQ] = useState('')
+  const [filter, setFilter] = useState<'all' | 'valid' | 'revoked'>('all')
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [delConfirm, setDelConfirm] = useState<{ row: any; step: 1 | 2 } | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
+  const [form, setForm] = useState({ cert_id: '', recipient_name: '', course_title: '', date_text: '', description: '' })
+
+  const load = () => {
+    setRows(null)
+    api('/admin/certificates').then(setRows).catch((e: any) => toast('ত্রুটি: ' + e.message))
+  }
+  useEffect(() => { load() }, [])
+
+  const toggleStatus = async (r: any) => {
+    const next = r.status === 'revoked' ? 'valid' : 'revoked'
+    setBusyId(r.id)
+    try {
+      const updated = await api(`/admin/certificates/${r.id}/status`, { method: 'PATCH', body: { status: next } })
+      setRows(prev => (prev || []).map(x => (x.id === r.id ? updated : x)))
+      toast(next === 'valid' ? 'সনদটি বৈধ করা হয়েছে' : 'সনদটি বাতিল (Revoked) করা হয়েছে')
+    } catch (e: any) { toast('ত্রুটি: ' + e.message) } finally { setBusyId(null) }
+  }
+
+  const removeNow = async () => {
+    if (!delConfirm || delConfirm.step !== 2) return
+    const r = delConfirm.row
+    setBusyId(r.id)
+    try {
+      await api(`/admin/certificates/${r.id}`, { method: 'DELETE' })
+      setRows(prev => (prev || []).filter(x => x.id !== r.id))
+      setDelConfirm(null)
+      toast('সনদটি স্থায়ীভাবে মুছে ফেলা হয়েছে')
+    } catch (e: any) { toast('ত্রুটি: ' + e.message) } finally { setBusyId(null) }
+  }
+
+  const issueNew = async (e: any) => {
+    e.preventDefault()
+    if (!form.cert_id.trim() || !form.recipient_name.trim()) return
+    setBusyId('new')
+    try {
+      await api('/admin/certificates/issue', { method: 'POST', body: { item: { ...form, status: 'valid' } } })
+      setForm({ cert_id: '', recipient_name: '', course_title: '', date_text: '', description: '' })
+      setAddOpen(false)
+      toast('নতুন সনদ তালিকাভুক্ত হয়েছে')
+      load()
+    } catch (er: any) { toast('ত্রুটি: ' + er.message) } finally { setBusyId(null) }
+  }
+
+  const list = rows || []
+  const validCount = list.filter(x => x.status !== 'revoked').length
+  const revokedCount = list.filter(x => x.status === 'revoked').length
+  const shown = list.filter(x => {
+    if (filter === 'valid' && x.status === 'revoked') return false
+    if (filter === 'revoked' && x.status !== 'revoked') return false
+    const needle = q.trim().toLowerCase()
+    if (!needle) return true
+    return [x.cert_id, x.recipient_name, x.course_title, x.date_text].some(v => String(v || '').toLowerCase().includes(needle))
+  })
+
+  return <div className="space-y-4">
+    <div className="flex flex-wrap justify-between items-center gap-3">
+      <div>
+        <h2 className="text-2xl font-bold flex items-center gap-2"><Fi n="shield-check" c="text-[#0D5D20]" />সনদ ও বৈধতা তালিকা</h2>
+        <p className="text-xs sm:text-sm text-mute">ইস্যুকৃত প্রতিটি সার্টিফিকেটের বৈধতা এখান থেকেই চালু, বাতিল বা অপসারণ করতে পারবেন।</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Link to="/assets" className="btn2 text-sm inline-flex items-center gap-1.5"><Fi n="award" />অ্যাসেট মেকার</Link>
+        <button type="button" onClick={() => setAddOpen(!addOpen)} className="btn text-sm inline-flex items-center gap-1.5"><Fi n="plus" />{addOpen ? 'বন্ধ করুন' : 'নতুন সনদ যোগ'}</button>
+      </div>
+    </div>
+
+    <div className="grid grid-cols-3 gap-3">
+      <div className="border border-line bg-off/60 p-3"><p className="text-2xl font-bold text-ink">{list.length.toLocaleString('bn-BD')}</p><p className="text-xs text-mute">মোট নিবন্ধিত সনদ</p></div>
+      <div className="border border-[#0D5D20]/30 bg-[#f0fdf4]/70 p-3"><p className="text-2xl font-bold text-[#0D5D20]">{validCount.toLocaleString('bn-BD')}</p><p className="text-xs text-[#0D5D20]">বৈধ (Valid)</p></div>
+      <div className="border border-red/30 bg-[#fef2f2]/70 p-3"><p className="text-2xl font-bold text-red">{revokedCount.toLocaleString('bn-BD')}</p><p className="text-xs text-red">বাতিল (Revoked)</p></div>
+    </div>
+
+    {addOpen && (
+      <form onSubmit={issueNew} className="border border-[#0D5D20]/30 bg-[#f0fdf4]/40 p-4 space-y-3">
+        <h3 className="font-bold text-sm text-[#0D5D20]">নতুন সনদ ম্যানুয়ালি নিবন্ধন</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="block text-xs"><span className="text-mute">সনদ নং (আবশ্যিক)</span><input required className="inp mt-1" value={form.cert_id} onChange={e => setForm({ ...form, cert_id: e.target.value })} placeholder="যেমন: CPITHC-2026-001" /></label>
+          <label className="block text-xs"><span className="text-mute">প্রাপকের নাম (আবশ্যিক)</span><input required className="inp mt-1" value={form.recipient_name} onChange={e => setForm({ ...form, recipient_name: e.target.value })} placeholder="পূর্ণ নাম" /></label>
+          <label className="block text-xs"><span className="text-mute">প্রোগ্রাম / অর্জন</span><input className="inp mt-1" value={form.course_title} onChange={e => setForm({ ...form, course_title: e.target.value })} placeholder="প্রোগ্রামের নাম" /></label>
+          <label className="block text-xs"><span className="text-mute">প্রদানের তারিখ</span><input className="inp mt-1" value={form.date_text} onChange={e => setForm({ ...form, date_text: e.target.value })} placeholder="যেমন: ৬ ডিসেম্বর ২০২৬" /></label>
+        </div>
+        <label className="block text-xs"><span className="text-mute">বিবরণ (ঐচ্ছিক)</span><textarea rows={2} className="inp mt-1" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
+        <div className="flex gap-2">
+          <button disabled={busyId === 'new'} className="btn text-sm inline-flex items-center gap-1.5"><Fi n="check" />তালিকায় যোগ করুন</button>
+          <button type="button" onClick={() => setAddOpen(false)} className="btn2 text-sm">বাতিল</button>
+        </div>
+      </form>
+    )}
+
+    <div className="flex flex-wrap items-center gap-2 justify-between bg-off p-2.5 border border-line">
+      <input className="inp bg-white min-w-[220px] flex-1 text-sm" value={q} onChange={e => setQ(e.target.value)} placeholder="সনদ নং, নাম বা প্রোগ্রাম লিখে খুঁজুন…" />
+      <div className="flex gap-1.5 text-xs">
+        {([['all', 'সবগুলো'], ['valid', 'শুধু বৈধ'], ['revoked', 'শুধু বাতিল']] as const).map(([k, l]) => (
+          <button key={k} type="button" onClick={() => setFilter(k)} className={'px-2.5 py-1.5 border font-bold ' + (filter === k ? 'bg-red text-white border-red' : 'bg-white border-line text-ink')}>
+            {l}
+          </button>
+        ))}
+      </div>
+    </div>
+
+    {rows === null ? <p className="py-6 text-mute">লোড হচ্ছে…</p> : !shown.length ? (
+      <p className="text-mute py-8 border border-line text-center">কোনো সনদ পাওয়া যায়নি। অ্যাসেট মেকার থেকে সার্টিফিকেট ডাউনলোড করলে বা উপরে যোগ করলে এখানে দেখাবে।</p>
+    ) : (
+      <div className="divide-y divide-line border border-line bg-white">
+        {shown.map(r => {
+          const isValid = r.status !== 'revoked'
+          const busy = busyId === r.id
+          return (
+            <div key={r.id} className="p-3 sm:p-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={'text-[11px] font-bold px-2 py-0.5 border ' + (isValid ? 'bg-[#f0fdf4] text-[#0D5D20] border-[#0D5D20]/40' : 'bg-[#fef2f2] text-red border-red/40')}>
+                    {isValid ? 'বৈধ (Valid)' : 'বাতিল (Revoked)'}
+                  </span>
+                  <code className="text-xs font-bold bg-off border border-line px-2 py-0.5 text-ink">{r.cert_id}</code>
+                  {r.date_text && <span className="text-xs text-mute">• {r.date_text}</span>}
+                </div>
+                <p className="font-bold text-base text-ink">{r.recipient_name}</p>
+                {r.course_title && <p className="text-xs sm:text-sm text-mute">{r.course_title}</p>}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Link to={`/verify/${encodeURIComponent(r.cert_id)}`} target="_blank" className="btn2 text-xs py-1.5 px-2.5 inline-flex items-center gap-1 text-[#1668b2]">
+                  <Fi n="eye" />যাচাই পেজ
+                </Link>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => toggleStatus(r)}
+                  className={'text-xs font-bold py-1.5 px-2.5 border inline-flex items-center gap-1 disabled:opacity-60 ' + (isValid ? 'border-amber-600 text-amber-700 bg-amber-50 hover:bg-amber-100' : 'border-[#0D5D20] text-[#0D5D20] bg-[#f0fdf4] hover:bg-emerald-100')}
+                >
+                  <Fi n={isValid ? 'cross-small' : 'check'} />{isValid ? 'বাতিল করুন' : 'পুনরায় বৈধ করুন'}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDelConfirm({ row: r, step: 1 })}
+                  className="text-xs font-bold py-1.5 px-2.5 border border-red text-red bg-white hover:bg-[#fef2f2] inline-flex items-center gap-1 disabled:opacity-60"
+                >
+                  <Fi n="trash" />মুছুন
+                </button>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    )}
+
+    {delConfirm && (
+      <div className="fixed inset-0 z-50 bg-black/50 grid place-items-center p-4" role="dialog" aria-modal="true">
+        <div className="bg-white border-2 border-ink max-w-md w-full p-5 space-y-4 shadow-lg">
+          {delConfirm.step === 1 ? (
+            <>
+              <h3 className="text-lg font-bold text-ink flex items-center gap-2"><Fi n="trash" c="text-red" />সার্টিফিকেট মুছবেন? (ধাপ ১/২)</h3>
+              <p className="text-sm text-ink leading-relaxed">
+                আপনি কি <strong className="text-red">{delConfirm.row.recipient_name}</strong> (সনদ নং: <code className="bg-off px-1 border border-line">{delConfirm.row.cert_id}</code>)-কে বৈধতার তালিকা থেকে মুছে ফেলতে চান?
+              </p>
+              <p className="text-xs text-mute">শুধু সাময়িক বাতিল করতে চাইলে “বাতিল করুন” ব্যবহার করুন — তাতে রেকর্ড থাকবে কিন্তু যাচাইয়ে বাতিল দেখাবে।</p>
+              <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-line">
+                <button type="button" onClick={() => setDelConfirm(null)} className="btn2 text-sm">না, ফিরে যান</button>
+                <button type="button" onClick={() => setDelConfirm({ ...delConfirm, step: 2 })} className="btn text-sm">হ্যাঁ, মুছে ফেলতে চাই →</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h3 className="text-lg font-bold text-red flex items-center gap-2"><Fi n="shield" c="text-red" />শেষ সতর্কবার্তা — ২য় কনফার্মেশন (ধাপ ২/২)</h3>
+              <p className="text-sm text-ink leading-relaxed bg-[#fef2f2] border border-red/30 p-3">
+                নিশ্চিত হোন: <strong>{delConfirm.row.recipient_name}</strong> (<code className="font-bold">{delConfirm.row.cert_id}</code>) সনদটি তালিকা থেকে <strong>স্থায়ীভাবে ডিলিট</strong> করা হবে এবং আর কখনো অনলাইনে যাচাই করা যাবে না!
+              </p>
+              <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-line">
+                <button type="button" disabled={busyId === delConfirm.row.id} onClick={() => setDelConfirm(null)} className="btn2 text-sm">বাতিল করুন</button>
+                <button type="button" disabled={busyId === delConfirm.row.id} onClick={removeNow} className="btn text-sm inline-flex items-center gap-1.5">
+                  <Fi n="trash" />{busyId === delConfirm.row.id ? 'মুছে ফেলা হচ্ছে…' : 'চূড়ান্ত নিশ্চিত: স্থায়ীভাবে মুছুন'}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    )}
+  </div>
 }
 
 function Cats() {

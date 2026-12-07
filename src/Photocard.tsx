@@ -2,49 +2,22 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, Fi, toast, useSEO, primeCache, loadDraft, saveDraft, clearDraft } from './lib'
 import { readSiteCache } from './Ads'
-
-type HighlightStyle = 'text' | 'bg'
-type TemplateId = 'split' | 'quote' | 'overlay' | 'editorial' | 'side'
-
-type CardState = {
-  template: TemplateId
-  dateText: string
-  logoUrl: string
-  logoText: string
-  photoUrl: string
-  photoZoom: number
-  photoX: number
-  photoY: number
-  headline: string
-  headlineSize: number
-  headlineColor: string
-  highlightColor: string
-  highlightStyle: HighlightStyle
-  highlightBg: string
-  authorName: string
-  authorRole: string
-  ctaText: string
-  bottomBarText: string
-  bottomBarColor: string
-  themeColor: string
-  accentColor: string
-}
-
-const TEMPLATES: { id: TemplateId; name: string; desc: string }[] = [
-  { id: 'split', name: 'ক্লাসিক স্প্লিট', desc: 'সাদা ও থিম রঙের ২-স্তর কার্ড' },
-  { id: 'quote', name: 'উক্তি / বাণী কার্ড', desc: 'সাদা কোট কার্ড ও গোল পোর্ট্রেট' },
-  { id: 'overlay', name: 'ব্রেকিং ফুল-ফটো', desc: 'পুরো ছবিজুড়ে গ্রেডিয়েন্ট শিরোনাম' },
-  { id: 'editorial', name: 'পত্রিকা মিনিমাল', desc: 'পরিচ্ছন্ন সাদা কাগজের সংবাদ কার্ড' },
-  { id: 'side', name: 'সাইড স্প্লিট', desc: 'বামে ছবি ও ডানে গাঢ় প্যানেল' },
-]
-
-const THEMES = [
-  { name: 'হাই-টেক ক্লাব সবুজ', theme: '#0D5D20', accent: '#15803d' },
-  { name: 'সবুজ', theme: '#065f46', accent: '#10b981' },
-  { name: 'গাঢ় নীল', theme: '#0f294a', accent: '#1d4ed8' },
-  { name: 'লাল', theme: '#990f15', accent: '#dc2626' },
-  { name: 'কালো', theme: '#18181b', accent: '#0D5D20' },
-]
+import {
+  BANNER_PRESETS,
+  BUILT_IN_ARTS,
+  CardState,
+  TEMPLATES,
+  THEMES,
+  TemplateGroup,
+} from './photocardTypes'
+import {
+  drawCoverPhoto,
+  drawFittedLine,
+  drawLogoOrText,
+  renderHeadlineBlock,
+  roundRectPath,
+} from './photocardShared'
+import { isNewBannerTemplate, renderBannerTemplate } from './photocardBanners'
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   if (!src) return Promise.resolve(null)
@@ -59,301 +32,6 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   })
 }
 
-function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const rad = Math.min(r, w / 2, h / 2)
-  ctx.beginPath()
-  ctx.moveTo(x + rad, y)
-  ctx.lineTo(x + w - rad, y)
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad)
-  ctx.lineTo(x + w, y + h - rad)
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h)
-  ctx.lineTo(x + rad, y + h)
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad)
-  ctx.lineTo(x, y + rad)
-  ctx.quadraticCurveTo(x, y, x + rad, y)
-  ctx.closePath()
-}
-
-type WordTok = { text: string; hl: boolean; space: boolean }
-type LineRun = { text: string; hl: boolean; gapBefore: number; w: number }
-
-function parseParagraphTokens(para: string): WordTok[] {
-  const tokens: WordTok[] = []
-  let pendingSpace = false
-  const parts = para.split(/(\[\[[\s\S]*?\]\])/g)
-  for (const part of parts) {
-    if (!part) continue
-    const isHl = part.startsWith('[[') && part.endsWith(']]')
-    const raw = isHl ? part.slice(2, -2) : part
-    const segs = raw.split(/(\s+)/)
-    for (const s of segs) {
-      if (!s) continue
-      if (/^\s+$/.test(s)) {
-        pendingSpace = true
-      } else {
-        tokens.push({ text: s, hl: isHl, space: tokens.length > 0 && pendingSpace })
-        pendingSpace = false
-      }
-    }
-  }
-  return tokens
-}
-
-function layoutRichLines(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-  bgPadX: number
-): LineRun[][] {
-  const spaceW = ctx.measureText(' ').width
-  const lines: LineRun[][] = []
-
-  const buildRuns = (toks: WordTok[]): LineRun[] => {
-    const runs: LineRun[] = []
-    for (const t of toks) {
-      const prev = runs[runs.length - 1]
-      if (prev && prev.hl === t.hl) {
-        prev.text += (t.space ? ' ' : '') + t.text
-      } else {
-        runs.push({ text: t.text, hl: t.hl, gapBefore: prev && t.space ? spaceW : 0, w: 0 })
-      }
-    }
-    for (const r of runs) r.w = ctx.measureText(r.text).width
-    return runs
-  }
-
-  const lineWidth = (toks: WordTok[]) => {
-    const runs = buildRuns(toks)
-    return runs.reduce((acc, r) => acc + r.gapBefore + r.w + (r.hl ? bgPadX * 2 : 0), 0)
-  }
-
-  for (const para of text.replace(/\r\n/g, '\n').split('\n')) {
-    const toks = parseParagraphTokens(para)
-    if (!toks.length) {
-      lines.push([])
-      continue
-    }
-    let cur: WordTok[] = []
-    for (const t of toks) {
-      const candidate = [...cur, cur.length ? t : { ...t, space: false }]
-      if (!cur.length || lineWidth(candidate) <= maxWidth) {
-        cur = candidate
-      } else {
-        lines.push(buildRuns(cur))
-        cur = [{ ...t, space: false }]
-      }
-    }
-    if (cur.length) lines.push(buildRuns(cur))
-  }
-  return lines
-}
-
-function drawCoverPhoto(
-  ctx: CanvasRenderingContext2D,
-  photoImg: HTMLImageElement | null,
-  fx: number, fy: number, fw: number, fh: number,
-  zoom: number, px: number, py: number,
-  emptyLabel = 'এখানে সংবাদের মূল ছবি বসবে',
-  k = 1
-) {
-  if (photoImg && photoImg.naturalWidth > 0 && photoImg.naturalHeight > 0) {
-    const baseScale = Math.max(fw / photoImg.naturalWidth, fh / photoImg.naturalHeight)
-    const sc = baseScale * Math.max(1, zoom)
-    const dw = photoImg.naturalWidth * sc
-    const dh = photoImg.naturalHeight * sc
-    const dx = fx + (fw - dw) * (px / 100)
-    const dy = fy + (fh - dh) * (py / 100)
-    ctx.drawImage(photoImg, dx, dy, dw, dh)
-  } else {
-    ctx.fillStyle = '#e5e7eb'
-    ctx.fillRect(fx, fy, fw, fh)
-    ctx.fillStyle = '#6b7280'
-    ctx.font = `700 ${28 * k}px "DM Sans", "Siyam Rupali", sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(emptyLabel, fx + fw / 2, fy + fh / 2)
-  }
-}
-
-function splitLogoLines(rawText: string, maxWidth: number, ctx: CanvasRenderingContext2D): string[] {
-  const explicit = rawText
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map(s => s.trim())
-    .filter(Boolean)
-  if (explicit.length >= 2) return [explicit[0], explicit.slice(1).join(' ')]
-  const single = explicit[0] || ''
-  if (!single) return []
-  const words = single.split(/\s+/).filter(Boolean)
-  if (words.length >= 2 && ctx.measureText(single).width > maxWidth) {
-    let bestIdx = 1
-    let bestDiff = Infinity
-    for (let i = 1; i < words.length; i++) {
-      const a = words.slice(0, i).join(' ')
-      const b = words.slice(i).join(' ')
-      const diff = Math.abs(ctx.measureText(a).width - ctx.measureText(b).width)
-      if (diff < bestDiff) {
-        bestDiff = diff
-        bestIdx = i
-      }
-    }
-    return [words.slice(0, bestIdx).join(' '), words.slice(bestIdx).join(' ')]
-  }
-  return [single]
-}
-
-function drawLogoOrText(
-  ctx: CanvasRenderingContext2D,
-  logoImg: HTMLImageElement | null,
-  logoText: string,
-  x: number, y: number, w: number, h: number,
-  k: number,
-  textColor = '#18181b',
-  align: 'center' | 'left' = 'left'
-) {
-  const hasImg = Boolean(logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0)
-  const cleanText = logoText.trim()
-
-  if (hasImg && cleanText && logoImg) {
-    const maxLogoW = Math.min(h, w * 0.24)
-    const scale = Math.min(maxLogoW / logoImg.naturalWidth, h / logoImg.naturalHeight)
-    const dw = logoImg.naturalWidth * scale
-    const dh = logoImg.naturalHeight * scale
-    const gap = Math.max(10 * k, dh * 0.2)
-    const maxTextW = Math.max(40 * k, w - dw - gap)
-
-    let lFont = Math.min(22 * k, h * 0.34)
-    ctx.font = `700 ${lFont}px "DM Sans", "Siyam Rupali", sans-serif`
-    let lines = splitLogoLines(cleanText, maxTextW, ctx)
-    while (lFont > 11 * k) {
-      ctx.font = `700 ${lFont}px "DM Sans", "Siyam Rupali", sans-serif`
-      const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width), 0)
-      const totalTextH = lines.length * lFont * 1.24
-      if (maxLineW <= maxTextW && totalTextH <= h * 0.96) break
-      lFont -= 0.8 * k
-    }
-    ctx.font = `700 ${lFont}px "DM Sans", "Siyam Rupali", sans-serif`
-    const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width), 0)
-    const groupW = dw + gap + maxLineW
-    const startX = align === 'left' ? x : x + Math.max(0, (w - groupW) / 2)
-
-    ctx.drawImage(logoImg, startX, y + (h - dh) / 2, dw, dh)
-
-    const lineH = lFont * 1.24
-    const totalH = lines.length * lineH
-    let textY = y + (h - totalH) / 2 + lineH * 0.52
-    ctx.fillStyle = textColor
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'middle'
-    for (const ln of lines) {
-      ctx.fillText(ln, startX + dw + gap, textY)
-      textY += lineH
-    }
-    return
-  }
-
-  if (hasImg && logoImg) {
-    const scale = Math.min(w / logoImg.naturalWidth, h / logoImg.naturalHeight)
-    const dw = logoImg.naturalWidth * scale
-    const dh = logoImg.naturalHeight * scale
-    const dx = align === 'left' ? x : x + (w - dw) / 2
-    ctx.drawImage(logoImg, dx, y + (h - dh) / 2, dw, dh)
-  } else if (cleanText) {
-    let lFont = 24 * k
-    ctx.font = `700 ${lFont}px "DM Sans", "Siyam Rupali", sans-serif`
-    let lines = splitLogoLines(cleanText, w, ctx)
-    while (lFont > 11 * k) {
-      ctx.font = `700 ${lFont}px "DM Sans", "Siyam Rupali", sans-serif`
-      const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width), 0)
-      const totalTextH = lines.length * lFont * 1.24
-      if (maxLineW <= w && totalTextH <= h * 0.96) break
-      lFont -= 0.9 * k
-    }
-    ctx.font = `700 ${lFont}px "DM Sans", "Siyam Rupali", sans-serif`
-    const lineH = lFont * 1.24
-    const totalH = lines.length * lineH
-    let textY = y + (h - totalH) / 2 + lineH * 0.52
-    ctx.fillStyle = textColor
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'middle'
-    for (const ln of lines) {
-      ctx.fillText(ln, x, textY)
-      textY += lineH
-    }
-  }
-}
-
-function isLightHex(hex: string) {
-  const m = hex.replace('#', '')
-  if (m.length !== 6) return false
-  const r = parseInt(m.slice(0, 2), 16), g = parseInt(m.slice(2, 4), 16), b = parseInt(m.slice(4, 6), 16)
-  return (r * 299 + g * 587 + b * 114) / 1000 > 180
-}
-
-function renderHeadlineBlock(
-  ctx: CanvasRenderingContext2D,
-  st: CardState,
-  x: number, y: number, maxTextW: number, bandH: number,
-  k: number,
-  opts: { align?: 'center' | 'left'; onLightBg?: boolean; shadow?: boolean } = {}
-) {
-  if (!st.headline.trim()) return 0
-  const align = opts.align || 'center'
-  const baseColor = opts.onLightBg && isLightHex(st.headlineColor) ? '#111827' : st.headlineColor
-  const hlTextColor = opts.onLightBg && st.highlightStyle === 'text' && isLightHex(st.highlightColor) ? st.themeColor : st.highlightColor
-
-  ctx.save()
-  let fSize = st.headlineSize * k
-  let lines: LineRun[][] = []
-  let lineH = fSize * 1.32
-  let bgPadX = st.highlightStyle === 'bg' ? 12 * k : 0
-  while (fSize >= 22 * k) {
-    ctx.font = `700 ${fSize}px "DM Sans", "Siyam Rupali", sans-serif`
-    bgPadX = st.highlightStyle === 'bg' ? Math.max(6 * k, fSize * 0.22) : 0
-    lines = layoutRichLines(ctx, st.headline, maxTextW, bgPadX)
-    lineH = fSize * 1.32
-    if (lines.length * lineH <= bandH) break
-    fSize -= 2 * k
-  }
-  const totalH = lines.length * lineH
-  let startY = align === 'center' ? y + (bandH - totalH) / 2 + lineH * 0.5 : y + lineH * 0.5
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
-
-  for (const runs of lines) {
-    const totalW = runs.reduce((acc, r) => acc + r.gapBefore + r.w + (r.hl ? bgPadX * 2 : 0), 0)
-    let curX = align === 'center' ? x + (maxTextW - totalW) / 2 : x
-    for (const r of runs) {
-      curX += r.gapBefore
-      if (r.hl && st.highlightStyle === 'bg') {
-        ctx.save()
-        ctx.shadowColor = 'transparent'
-        roundRectPath(ctx, curX, startY - lineH * 0.43, r.w + bgPadX * 2, lineH * 0.86, 10 * k)
-        ctx.fillStyle = st.highlightBg
-        ctx.fill()
-        ctx.restore()
-
-        ctx.fillStyle = st.highlightColor
-        ctx.shadowColor = opts.shadow !== false ? 'rgba(0,0,0,0.2)' : 'transparent'
-        ctx.shadowBlur = opts.shadow !== false ? 4 * k : 0
-        ctx.shadowOffsetY = 1 * k
-        ctx.fillText(r.text, curX + bgPadX, startY)
-        curX += r.w + bgPadX * 2
-      } else {
-        ctx.fillStyle = r.hl ? hlTextColor : baseColor
-        ctx.shadowColor = opts.shadow !== false && !opts.onLightBg ? 'rgba(0,0,0,0.34)' : 'transparent'
-        ctx.shadowBlur = opts.shadow !== false && !opts.onLightBg ? 8 * k : 0
-        ctx.shadowOffsetY = 2 * k
-        ctx.fillText(r.text, curX, startY)
-        curX += r.w
-      }
-    }
-    startY += lineH
-  }
-  ctx.restore()
-  return totalH
-}
-
 function renderPhotocard(
   canvas: HTMLCanvasElement,
   size: number,
@@ -366,6 +44,9 @@ function renderPhotocard(
   if (canvas.width !== size || canvas.height !== size) {
     canvas.width = size
     canvas.height = size
+  }
+  if (isNewBannerTemplate(st.template) && renderBannerTemplate(ctx, size, st, logoImg, photoImg)) {
+    return
   }
   const k = size / 1080
   const hasBottomBar = Boolean(st.bottomBarText.trim())
@@ -498,15 +179,8 @@ function renderPhotocard(
     ctx.fillStyle = '#d97706'
     ctx.fillRect(76 * k, barY, leftBarW, barH)
 
-    ctx.fillStyle = '#ffffff'
-    ctx.font = `700 ${23 * k}px "DM Sans", "Siyam Rupali", sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText((st.ctaText || st.logoText).trim(), 76 * k + leftBarW / 2, barY + barH / 2 + 1 * k)
-
-    ctx.fillStyle = st.themeColor
-    ctx.font = `700 ${21 * k}px "DM Sans", "Siyam Rupali", sans-serif`
-    ctx.fillText((st.bottomBarText || st.logoText).trim(), 76 * k + leftBarW + (barW - leftBarW) / 2, barY + barH / 2 + 1 * k)
+    drawFittedLine(ctx, (st.ctaText || st.logoText).trim(), 76 * k + leftBarW / 2, barY + barH / 2 + 1 * k, leftBarW - 28 * k, 23, 700, '#ffffff', 'center', 'middle', k, 12)
+    drawFittedLine(ctx, (st.bottomBarText || st.logoText).trim(), 76 * k + leftBarW + (barW - leftBarW) / 2, barY + barH / 2 + 1 * k, barW - leftBarW - 32 * k, 21, 700, st.themeColor, 'center', 'middle', k, 11)
     ctx.restore()
     return
   }
@@ -534,10 +208,7 @@ function renderPhotocard(
       roundRectPath(ctx, 56 * k, 48 * k, bw, 56 * k, 28 * k)
       ctx.fillStyle = st.accentColor
       ctx.fill()
-      ctx.fillStyle = '#ffffff'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(st.dateText, 56 * k + bw / 2, 77 * k)
+      drawFittedLine(ctx, st.dateText, 56 * k + bw / 2, 77 * k, bw - 28 * k, 23, 700, '#ffffff', 'center', 'middle', k, 12)
       ctx.restore()
     }
     if (logoImg || st.logoText.trim()) {
@@ -571,13 +242,7 @@ function renderPhotocard(
     // Masthead row
     drawLogoOrText(ctx, logoImg, st.logoText, 64 * k, 33 * k, 580 * k, 70 * k, k, st.themeColor, 'left')
     if (st.dateText.trim()) {
-      ctx.save()
-      ctx.fillStyle = '#52525b'
-      ctx.font = `700 ${24 * k}px "DM Sans", "Siyam Rupali", sans-serif`
-      ctx.textAlign = 'right'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(st.dateText, size - 64 * k, 68 * k)
-      ctx.restore()
+      drawFittedLine(ctx, st.dateText, size - 64 * k, 68 * k, 340 * k, 24, 700, '#52525b', 'right', 'middle', k, 13)
     }
     ctx.fillStyle = '#18181b'
     ctx.fillRect(64 * k, 114 * k, size - 128 * k, 3 * k)
@@ -859,6 +524,7 @@ export function Photocard() {
 
   const createDefaultState = (logo = initialWebLogo): CardState => ({
     template: 'split',
+    artStyle: 'circuit-chip',
     dateText: todayBn,
     logoUrl: logo,
     logoText: 'কুমিল্লা পলিটেকনিক ইনস্টিটিউট\nহাই-টেক ক্লাব',
@@ -889,6 +555,7 @@ export function Photocard() {
   const [webLogo, setWebLogo] = useState<string>(initialWebLogo)
   const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null)
   const [photoImg, setPhotoImg] = useState<HTMLImageElement | null>(null)
+  const [tplGroup, setTplGroup] = useState<TemplateGroup>('all')
   const [fontsReady, setFontsReady] = useState(false)
   const [busy, setBusy] = useState<'png' | 'jpg' | null>(null)
 
@@ -1076,9 +743,51 @@ export function Photocard() {
 
         <section className="lg:col-span-6 space-y-4 min-w-0">
           <div className="bg-white border border-line p-3.5 sm:p-4 space-y-3">
-            <h2 className="font-bold text-base sm:text-lg border-b border-line pb-1.5">০. ফটোকার্ড ডিজাইন / টেমপ্লেট</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {TEMPLATES.map(tpl => (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-1.5">
+              <h2 className="font-bold text-base sm:text-lg">০. ব্যানার, ইভেন্ট ও আর্ট ডিজাইন ({TEMPLATES.length}টি)</h2>
+              <span className="text-[11px] text-mute">দ্রুত প্রিসেট বা ডিজাইন বেছে নিন</span>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-bold text-[#0D5D20]">এক-ক্লিকে রেডি প্রিসেট:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {BANNER_PRESETS.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setSt(prev => ({ ...prev, ...p.patch }))
+                      toast(`“${p.label}” প্রিসেট সেট হয়েছে`)
+                    }}
+                    className={'px-2.5 py-1 text-xs font-bold border inline-flex items-center gap-1 ' + (st.template === p.patch.template ? 'bg-[#0D5D20] text-white border-[#0D5D20]' : 'bg-off/70 text-ink border-line hover:border-[#0D5D20]')}
+                  >
+                    <Fi n={p.icon} c="text-[11px]" />{p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {([
+                ['all', 'সবগুলো'],
+                ['celebration', 'জন্মদিন ও কমিটি'],
+                ['announcement', 'ঘোষণা ও ইভেন্ট'],
+                ['art', 'আর্ট ও দিবস'],
+                ['news', 'সংবাদ'],
+              ] as const).map(([gid, gname]) => (
+                <button
+                  key={gid}
+                  type="button"
+                  onClick={() => setTplGroup(gid)}
+                  className={'px-2 py-1 text-[11px] font-bold border ' + (tplGroup === gid ? 'bg-red text-white border-red' : 'bg-white text-mute border-line hover:text-ink')}
+                >
+                  {gname}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[290px] overflow-y-auto pr-0.5">
+              {TEMPLATES.filter(t => tplGroup === 'all' || t.group === tplGroup).map(tpl => (
                 <button
                   key={tpl.id}
                   type="button"
@@ -1090,6 +799,25 @@ export function Photocard() {
                 </button>
               ))}
             </div>
+
+            {st.template === 'vector-art' && (
+              <div className="border-t border-line pt-2.5 space-y-1.5">
+                <p className="text-xs font-bold text-[#0D5D20]">বিল্ট-ইন ভেক্টর আর্ট নির্বাচন করুন:</p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  {BUILT_IN_ARTS.map(a => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => set('artStyle', a.id)}
+                      className={'text-left p-2 border ' + ((st.artStyle || 'circuit-chip') === a.id ? 'border-[#0D5D20] bg-[#f0fdf4]' : 'border-line bg-off/40')}
+                    >
+                      <p className="text-[11px] font-bold text-ink">{a.name}</p>
+                      <p className="text-[10px] text-mute leading-tight">{a.desc}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="bg-white border border-line p-3.5 sm:p-4 space-y-3">
@@ -1232,21 +960,37 @@ export function Photocard() {
                 </div>
               </div>
             </div>
-            {st.template === 'quote' && (
+            {st.template !== 'split' && st.template !== 'overlay' && st.template !== 'editorial' && st.template !== 'side' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <label className="block">
-                  <span className="text-xs text-mute">বক্তা / লেখকের নাম</span>
-                  <input className="inp mt-1 text-sm" value={st.authorName} onChange={e => set('authorName', e.target.value)} placeholder="নাম লিখুন" />
+                  <span className="text-xs text-mute">
+                    {st.template === 'winner'
+                      ? 'বিজয়ীর নাম / হ্যান্ডেল'
+                      : st.template === 'event-spotlight' || st.template === 'pin-note' || st.template === 'envelope'
+                        ? 'অতিরিক্ত তথ্য / বার্তা'
+                        : 'নাম / বক্তা / ব্যক্তির নাম'}
+                  </span>
+                  <input className="inp mt-1 text-sm" value={st.authorName} onChange={e => set('authorName', e.target.value)} placeholder="নাম বা সংক্ষিপ্ত বার্তা লিখুন" />
                 </label>
                 <label className="block">
-                  <span className="text-xs text-mute">পদবি / পরিচিতি</span>
-                  <input className="inp mt-1 text-sm" value={st.authorRole} onChange={e => set('authorRole', e.target.value)} placeholder="পদবি লিখুন" />
+                  <span className="text-xs text-mute">
+                    {st.template === 'event-spotlight' || st.template === 'envelope' || st.template === 'pin-note'
+                      ? 'স্থান / ভেন্যু / বিভাগ'
+                      : 'পদবি / পরিচিতি / ব্যাচ'}
+                  </span>
+                  <input className="inp mt-1 text-sm" value={st.authorRole} onChange={e => set('authorRole', e.target.value)} placeholder="পদবি বা ভেন্যু লিখুন" />
                 </label>
               </div>
             )}
             <label className="block">
-              <span className="text-xs text-mute">{st.template === 'quote' ? 'বাম নিচের ট্যাগ / হ্যাশট্যাগ' : 'নিচের ব্যাজ টেক্সট (খালি রাখলে লুকানো থাকবে)'}</span>
-              <input className="inp mt-1 text-sm" value={st.ctaText} onChange={e => set('ctaText', e.target.value)} placeholder="নিউজ লিংক কমেন্টে" />
+              <span className="text-xs text-mute">
+                {st.template === 'quote'
+                  ? 'বাম নিচের ট্যাগ / হ্যাশট্যাগ'
+                  : st.template === 'congrats' || st.template === 'birthday' || st.template === 'milestone'
+                    ? 'উপরের/রিবনের ছোট শিরোনাম (যেমন: অভিনন্দন!, শুভ)'
+                    : 'ব্যাজ / হাইলাইট টেক্সট (খালি রাখলে লুকানো থাকবে)'}
+              </span>
+              <input className="inp mt-1 text-sm" value={st.ctaText} onChange={e => set('ctaText', e.target.value)} placeholder="নিউজ লিংক কমেন্টে / অভিনন্দন!" />
             </label>
             <div className="border-t border-line pt-3 space-y-2">
               <label className="block">
