@@ -75,14 +75,14 @@ const FLATICON_GLYPHS: Record<SealIcon | 'megaphone' | 'wreath', string> = {
   'wreath': '\ufef8',
 }
 
-const FONT = (weight: 400 | 500 | 600 | 700, px: number) => `${weight} ${px}px "DM Sans", "Siyam Rupali", sans-serif`
+const FONT = (weight: 400 | 500 | 600 | 700, px: number) => `${weight} ${px}px "IBM Plex Sans Condensed", "Siyam Rupali", sans-serif`
 
 async function ensureAssetsFonts() {
   if (typeof document === 'undefined') return
   await Promise.all([
-    document.fonts?.load('400 24px "DM Sans"'),
-    document.fonts?.load('500 24px "DM Sans"'),
-    document.fonts?.load('700 24px "DM Sans"'),
+    document.fonts?.load('400 24px "IBM Plex Sans Condensed"'),
+    document.fonts?.load('500 24px "IBM Plex Sans Condensed"'),
+    document.fonts?.load('700 24px "IBM Plex Sans Condensed"'),
     document.fonts?.load('400 24px "Siyam Rupali"', 'অআক'),
     document.fonts?.load('700 24px "Siyam Rupali"', 'অআক'),
     document.fonts?.load('400 36px "uicons-solid-rounded"'),

@@ -41,7 +41,8 @@ function renderPhotocard(
   size: number,
   st: CardState,
   logoImg: HTMLImageElement | null,
-  photoImg: HTMLImageElement | null
+  photoImg: HTMLImageElement | null,
+  cpiLogoImg: HTMLImageElement | null = null
 ) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
@@ -49,7 +50,7 @@ function renderPhotocard(
     canvas.width = size
     canvas.height = size
   }
-  if (isNewBannerTemplate(st.template) && renderBannerTemplate(ctx, size, st, logoImg, photoImg)) {
+  if (isNewBannerTemplate(st.template) && renderBannerTemplate(ctx, size, st, logoImg, photoImg, cpiLogoImg)) {
     return
   }
   const k = size / 1080
@@ -550,6 +551,7 @@ export function Photocard() {
   const userEditedLogo = useRef(Boolean(st.logoUrl && st.logoUrl !== initialWebLogo))
   const [webLogo, setWebLogo] = useState<string>(initialWebLogo)
   const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null)
+  const [cpiLogoImg, setCpiLogoImg] = useState<HTMLImageElement | null>(null)
   const [photoImg, setPhotoImg] = useState<HTMLImageElement | null>(null)
   const [tplGroup, setTplGroup] = useState<TemplateGroup>('all')
   const [fontsReady, setFontsReady] = useState(false)
@@ -622,9 +624,15 @@ export function Photocard() {
   }
 
   useEffect(() => {
+    let ok = true
+    loadImage('/cpi-logo.png').then(img => { if (ok) setCpiLogoImg(img) })
+    return () => { ok = false }
+  }, [])
+
+  useEffect(() => {
     if (!previewRef.current) return
-    renderPhotocard(previewRef.current, 1080, st, logoImg, photoImg)
-  }, [st, logoImg, photoImg, fontsReady])
+    renderPhotocard(previewRef.current, 1080, st, logoImg, photoImg, cpiLogoImg)
+  }, [st, logoImg, photoImg, cpiLogoImg, fontsReady])
 
   const pickFile = async (e: React.ChangeEvent<HTMLInputElement>, key: 'logoUrl' | 'photoUrl', msg: string) => {
     const file = e.target.files?.[0]
@@ -674,12 +682,13 @@ export function Photocard() {
     setBusy(fmt)
     try {
       await ensureNoirritFonts()
-      const [freshLogo, freshPhoto] = await Promise.all([
+      const [freshLogo, freshPhoto, freshCpi] = await Promise.all([
         logoImg ? Promise.resolve(logoImg) : loadImage(st.logoUrl),
         photoImg ? Promise.resolve(photoImg) : loadImage(st.photoUrl),
+        cpiLogoImg ? Promise.resolve(cpiLogoImg) : loadImage('/cpi-logo.png'),
       ])
       const cv = document.createElement('canvas')
-      renderPhotocard(cv, 3840, st, freshLogo, freshPhoto)
+      renderPhotocard(cv, 3840, st, freshLogo, freshPhoto, freshCpi)
       const mime = fmt === 'png' ? 'image/png' : 'image/jpeg'
       const blob = await new Promise<Blob | null>(res => cv.toBlob(res, mime, fmt === 'jpg' ? 0.96 : undefined))
       if (!blob) throw new Error('export failed')
@@ -701,7 +710,7 @@ export function Photocard() {
   }
 
   return (
-    <div className="min-h-screen bg-off/60 overflow-x-hidden" style={{ fontFamily: '"Li Ador Noirrit", "DM Sans", sans-serif' }}>
+    <div className="min-h-screen bg-off/60 overflow-x-clip" style={{ fontFamily: '"Li Ador Noirrit", "IBM Plex Sans Condensed", sans-serif' }}>
       <header className="bg-white border-b-2 border-ink">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
           <div className="min-w-0">
@@ -720,11 +729,11 @@ export function Photocard() {
       </header>
 
       <main className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
-        <section className="lg:col-span-6 lg:sticky lg:top-4 space-y-3 min-w-0">
-          <div className="bg-white border border-line p-2 sm:p-3 shadow-sm max-w-[440px] lg:max-w-none mx-auto">
+        <section className="lg:col-span-6 lg:sticky lg:top-4 self-start space-y-3 min-w-0">
+          <div className="bg-white border border-line p-2 sm:p-3 shadow-sm max-w-[440px] lg:max-w-[min(100%,calc(100vh-145px))] mx-auto">
             <canvas ref={previewRef} className="w-full h-auto aspect-square block border border-line bg-white" />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 max-w-[440px] lg:max-w-none mx-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 max-w-[440px] lg:max-w-[min(100%,calc(100vh-145px))] mx-auto">
             <button
               type="button"
               disabled={busy !== null}

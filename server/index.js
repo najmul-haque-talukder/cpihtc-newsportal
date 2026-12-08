@@ -10,8 +10,9 @@ import path from 'path'
 import fs from 'fs'
 import crypto from 'crypto'
 import { fileURLToPath } from 'url'
-import { User, Cat, Journal, Person, Memory, About, Committee, Certificate, Visitor, ViewerStat, ArticleRead, Upload, DEFAULT_CATS } from './models.js'
+import { User, Cat, Journal, Person, Memory, About, Committee, Certificate, Visitor, ViewerStat, ArticleRead, Translation, Upload, DEFAULT_CATS } from './models.js'
 import { registerSeoRoutes } from './seo.js'
+import { translateRichBnToEn, translateTextBnToEn } from './translate.js'
 const __d = path.dirname(fileURLToPath(import.meta.url))
 const { MONGODB_URI, JWT_SECRET, PORT = 5000, VERCEL } = process.env
 if (!VERCEL && (!MONGODB_URI || !JWT_SECRET)) { console.error('.env-এ MONGODB_URI ও JWT_SECRET দিন'); process.exit(1) }
@@ -101,7 +102,7 @@ api.use((req, res, next) => {
     }
     next()
 })
-const J_CARD = 'title slug excerpt cover_image published_at category_id byline tags'
+const J_CARD = 'title title_en slug excerpt excerpt_en cover_image published_at category_id byline byline_en tags tags_en'
 const P_CARD = 'name nickname slug profile_image relationship introduction first_met_date batch skills achievement'
 const M_CARD = 'title slug event_date gallery'
 const SITE_FIELDS = 'subheading logo logo_mode favicon ad_image ad_link ads inline_ads auto_inline_ad'
@@ -206,7 +207,7 @@ api.get('/search', wrap(async (req, res) => {
     const q = Q(req, 'q').trim(); if (!q) return res.json({ j: [], p: [], m: [], c: [] }); const r = rx(q)
     const [cm, j, p, m, c] = await Promise.all([
         cmap(),
-        Journal.find({ ...PJ, $or: [{ title: r }, { content: r }, { excerpt: r }, { byline: r }, { tags: r }] }).select(J_CARD).limit(20).lean(),
+        Journal.find({ ...PJ, $or: [{ title: r }, { title_en: r }, { content: r }, { content_en: r }, { excerpt: r }, { excerpt_en: r }, { byline: r }, { tags: r }] }).select(J_CARD).limit(20).lean(),
         Person.find({ ...PV, $or: [{ name: r }, { nickname: r }, { introduction: r }, { relationship: r }, { batch: r }, { achievement: r }, { skills: r }, { tags: r }] }).select(P_CARD).limit(20).lean(),
         Memory.find({ ...PV, $or: [{ title: r }, { description: r }] }).select(M_CARD).limit(20).lean(),
         Committee.find({ ...PV, $or: [{ name: r }, { designation: r }, { committee_name: r }, { batch: r }, { bio: r }] }).populate({ path: 'person_id', match: PV, select: 'name slug' }).sort({ order: 1 }).limit(20).lean()
@@ -280,6 +281,139 @@ api.post('/view', wrap(async (req, res) => {
         }
     }
     res.status(204).end()
+}))
+
+const HAS_BN_TEXT = /[\u0980-\u09FF]/
+const translateLimiter = rateLimit({ windowMs: 5 * 60 * 1000, limit: 150 })
+const textHash = (s, rich) => crypto.createHash('sha256').update((rich ? 'R:' : 'P:') + s).digest('hex')
+
+async function translateTagsList(tags) {
+    if (!Array.isArray(tags) || !tags.length) return []
+    const clean = tags.map(t => String(t || '').trim()).filter(Boolean)
+    if (!clean.some(t => HAS_BN_TEXT.test(t))) return clean
+    const joined = await translateTextBnToEn(clean.join('\n'))
+    const parts = joined.split('\n').map(s => s.trim())
+    return clean.map((orig, i) => (parts[i] && parts[i] !== orig ? parts[i] : orig))
+}
+
+api.post('/translate-cards', translateLimiter, wrap(async (req, res) => {
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : []
+    const ids = [...new Set(rawIds.map(String).filter(id => mongoose.isValidObjectId(id)))].slice(0, 30)
+    if (!ids.length) return res.json({})
+    const docs = await Journal.find({ ...PJ, _id: { $in: ids } }).select('title title_en excerpt excerpt_en byline byline_en tags tags_en').lean()
+    const outMap = {}
+    await Promise.all(docs.map(async d => {
+        const id = String(d._id)
+        const patch = {}
+        let title_en = d.title_en || ''
+        let excerpt_en = d.excerpt_en || ''
+        let byline_en = d.byline_en || ''
+        let tags_en = Array.isArray(d.tags_en) && d.tags_en.length ? d.tags_en : null
+        const jobs = []
+        if ((!title_en.trim() || HAS_BN_TEXT.test(title_en)) && HAS_BN_TEXT.test(d.title || '')) {
+            jobs.push(translateTextBnToEn(d.title).then(tr => { if (tr && tr !== d.title) { title_en = tr; patch.title_en = tr } }))
+        }
+        if ((!excerpt_en.trim() || HAS_BN_TEXT.test(excerpt_en)) && d.excerpt && HAS_BN_TEXT.test(d.excerpt)) {
+            jobs.push(translateTextBnToEn(d.excerpt).then(tr => { if (tr && tr !== d.excerpt) { excerpt_en = tr; patch.excerpt_en = tr } }))
+        }
+        if ((!byline_en.trim() || HAS_BN_TEXT.test(byline_en)) && d.byline && HAS_BN_TEXT.test(d.byline)) {
+            jobs.push(translateTextBnToEn(d.byline).then(tr => { if (tr && tr !== d.byline) { byline_en = tr; patch.byline_en = tr } }))
+        }
+        if ((!tags_en || tags_en.some(t => HAS_BN_TEXT.test(t || ''))) && Array.isArray(d.tags) && d.tags.some(t => HAS_BN_TEXT.test(t || ''))) {
+            jobs.push(translateTagsList(d.tags).then(trArr => {
+                if (trArr.some((t, i) => t !== d.tags[i])) { tags_en = trArr; patch.tags_en = trArr }
+            }))
+        }
+        if (jobs.length) await Promise.all(jobs)
+        if (Object.keys(patch).length) {
+            await Journal.updateOne({ _id: d._id }, { $set: patch }).catch(() => { })
+        }
+        outMap[id] = {
+            title_en: title_en || d.title || '',
+            excerpt_en: excerpt_en || d.excerpt || '',
+            byline_en: byline_en || d.byline || '',
+            tags_en: tags_en || d.tags || [],
+        }
+    }))
+    res.json(outMap)
+}))
+
+api.post('/translate-article', translateLimiter, wrap(async (req, res) => {
+    const id = typeof req.body?.id === 'string' && mongoose.isValidObjectId(req.body.id) ? req.body.id : ''
+    const slug = typeof req.body?.slug === 'string' ? req.body.slug.trim() : ''
+    if (!id && !slug) return res.status(400).json({ error: 'id or slug required' })
+    const filter = id ? { ...PJ, _id: id } : { ...PJ, slug }
+    const d = await Journal.findOne(filter).select('title title_en excerpt excerpt_en content content_en byline byline_en photo_credit photo_credit_en tags tags_en').lean()
+    if (!d) return res.status(404).end()
+    const patch = {}
+    let title_en = d.title_en || ''
+    let excerpt_en = d.excerpt_en || ''
+    let content_en = d.content_en || ''
+    let byline_en = d.byline_en || ''
+    let photo_credit_en = d.photo_credit_en || ''
+    let tags_en = Array.isArray(d.tags_en) && d.tags_en.length ? d.tags_en : null
+    const tasks = []
+    if ((!title_en.trim() || HAS_BN_TEXT.test(title_en)) && HAS_BN_TEXT.test(d.title || '')) {
+        tasks.push(translateTextBnToEn(d.title).then(tr => { if (tr && tr !== d.title) { title_en = tr; patch.title_en = tr } }))
+    }
+    if ((!excerpt_en.trim() || HAS_BN_TEXT.test(excerpt_en)) && d.excerpt && HAS_BN_TEXT.test(d.excerpt)) {
+        tasks.push(translateTextBnToEn(d.excerpt).then(tr => { if (tr && tr !== d.excerpt) { excerpt_en = tr; patch.excerpt_en = tr } }))
+    }
+    if ((!content_en.trim() || HAS_BN_TEXT.test(content_en)) && d.content && HAS_BN_TEXT.test(d.content)) {
+        tasks.push(translateRichBnToEn(d.content).then(tr => { if (tr && tr !== d.content) { content_en = tr; patch.content_en = tr } }))
+    }
+    if ((!byline_en.trim() || HAS_BN_TEXT.test(byline_en)) && d.byline && HAS_BN_TEXT.test(d.byline)) {
+        tasks.push(translateTextBnToEn(d.byline).then(tr => { if (tr && tr !== d.byline) { byline_en = tr; patch.byline_en = tr } }))
+    }
+    if ((!photo_credit_en.trim() || HAS_BN_TEXT.test(photo_credit_en)) && d.photo_credit && HAS_BN_TEXT.test(d.photo_credit)) {
+        tasks.push(translateTextBnToEn(d.photo_credit).then(tr => { if (tr && tr !== d.photo_credit) { photo_credit_en = tr; patch.photo_credit_en = tr } }))
+    }
+    if ((!tags_en || tags_en.some(t => HAS_BN_TEXT.test(t || ''))) && Array.isArray(d.tags) && d.tags.some(t => HAS_BN_TEXT.test(t || ''))) {
+        tasks.push(translateTagsList(d.tags).then(trArr => {
+            if (trArr.some((t, i) => t !== d.tags[i])) { tags_en = trArr; patch.tags_en = trArr }
+        }))
+    }
+    if (tasks.length) await Promise.all(tasks)
+    if (Object.keys(patch).length) {
+        await Journal.updateOne({ _id: d._id }, { $set: patch }).catch(() => { })
+    }
+    res.json({
+        id: String(d._id),
+        title_en: title_en || d.title || '',
+        excerpt_en: excerpt_en || d.excerpt || '',
+        content_en: content_en || d.content || '',
+        byline_en: byline_en || d.byline || '',
+        photo_credit_en: photo_credit_en || d.photo_credit || '',
+        tags_en: tags_en || d.tags || [],
+    })
+}))
+
+api.post('/translate-texts', translateLimiter, wrap(async (req, res) => {
+    const rich = Boolean(req.body?.rich)
+    const raw = Array.isArray(req.body?.texts) ? req.body.texts : []
+    const texts = [...new Set(raw.map(x => String(x || '').trim()).filter(s => s && HAS_BN_TEXT.test(s) && s.length <= 20000))].slice(0, rich ? 6 : 60)
+    if (!texts.length) return res.json({})
+    const hashes = texts.map(s => textHash(s, rich))
+    const cachedDocs = await Translation.find({ hash: { $in: hashes } }).select('hash en').lean()
+    const byHash = Object.fromEntries(cachedDocs.map(d => [d.hash, d.en]))
+    const outMap = {}
+    const toInsert = []
+    await Promise.all(texts.map(async (src, idx) => {
+        const h = hashes[idx]
+        if (byHash[h]) {
+            outMap[src] = byHash[h]
+            return
+        }
+        const tr = rich ? await translateRichBnToEn(src) : await translateTextBnToEn(src)
+        outMap[src] = tr || src
+        if (tr && tr !== src) {
+            toInsert.push({ hash: h, src: src.slice(0, 500), en: tr })
+        }
+    }))
+    if (toInsert.length) {
+        await Translation.insertMany(toInsert, { ordered: false }).catch(() => { })
+    }
+    res.json(outMap)
 }))
 
 // ---- অ্যাডমিন (JWT + admin role বাধ্যতামূলক)

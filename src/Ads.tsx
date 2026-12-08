@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { Fi, peekCache } from './lib'
+import { useLang } from './i18n'
 
 export type AdItem = { image: string; link?: string; pos?: number }
 const safeUrl = (u?: string) => u && /^(https?:\/\/|\/)/i.test(u.trim()) ? u.trim() : ''
@@ -30,6 +31,7 @@ export function AdSlider({
   intervalMs?: number
   staticMode?: boolean
 }) {
+  const { tx } = useLang()
   const safeStart = ads.length ? initialIdx % ads.length : 0
   const [idx, setIdx] = useState(safeStart)
   const [prev, setPrev] = useState<number | null>(null)
@@ -75,8 +77,8 @@ export function AdSlider({
     const ad = ads[safeStart] || ads[0]
     return (
       <div className={`relative border border-line bg-off overflow-hidden ${heightClass}`}>
-        <img src={ad.image} alt="বিজ্ঞাপন" style={{ objectPosition: `50% ${typeof ad.pos === 'number' ? ad.pos : 50}%` }} className="w-full h-full object-cover" />
-        <span className="absolute top-1 right-1 bg-white/85 text-[10px] text-mute px-1.5 py-0.5 leading-none">বিজ্ঞাপন</span>
+        <img src={ad.image} alt={tx('বিজ্ঞাপন', 'Advertisement')} style={{ objectPosition: `50% ${typeof ad.pos === 'number' ? ad.pos : 50}%` }} className="w-full h-full object-cover" />
+        <span className="absolute top-1 right-1 bg-white/85 text-[10px] text-mute px-1.5 py-0.5 leading-none">{tx('বিজ্ঞাপন', 'Ad')}</span>
       </div>
     )
   }
@@ -98,7 +100,7 @@ export function AdSlider({
         const img = (
           <img
             src={ad.image}
-            alt={`বিজ্ঞাপন ${i + 1}`}
+            alt={tx(`বিজ্ঞাপন ${i + 1}`, `Ad ${i + 1}`)}
             fetchPriority={i === 0 ? 'high' : 'auto'}
             decoding="async"
             onLoad={() => setLoaded(p => (p[ad.image] ? p : { ...p, [ad.image]: true }))}
@@ -120,14 +122,14 @@ export function AdSlider({
           ? <a key={ad.image + i} href={href} target="_blank" rel="noopener noreferrer" aria-hidden={!active} tabIndex={active ? 0 : -1} style={{ transition: 'opacity 1150ms cubic-bezier(0.22, 1, 0.36, 1)' }} className={cls}>{img}</a>
           : <div key={ad.image + i} aria-hidden={!active} style={{ transition: 'opacity 1150ms cubic-bezier(0.22, 1, 0.36, 1)' }} className={cls}>{img}</div>
       })}
-      <span className="absolute top-1 right-1 z-20 pointer-events-none bg-white/85 text-[10px] text-mute px-1.5 py-0.5 leading-none">বিজ্ঞাপন</span>
+      <span className="absolute top-1 right-1 z-20 pointer-events-none bg-white/85 text-[10px] text-mute px-1.5 py-0.5 leading-none">{tx('বিজ্ঞাপন', 'Ad')}</span>
       {ads.length > 1 && (
         <div className="absolute bottom-1.5 right-1.5 z-20 flex items-center gap-1 bg-black/35 px-1.5 py-1 rounded-full backdrop-blur-[2px]">
           {ads.map((_, i) => (
             <button
               key={i}
               type="button"
-              aria-label={`বিজ্ঞাপন ${i + 1}`}
+              aria-label={tx(`বিজ্ঞাপন ${i + 1}`, `Ad ${i + 1}`)}
               onClick={() => goTo(i)}
               className={'h-1.5 rounded-full transition-all duration-500 ' + (i === (idx % ads.length) ? 'w-3.5 bg-white' : 'w-1.5 bg-white/55 hover:bg-white/85')}
             />
@@ -157,10 +159,11 @@ export function InlineAdBanner({ offset = 0, staticMode = false }: { offset?: nu
 }
 
 export function HeaderAd({ site }: { site: any }) {
+  const { tx } = useLang()
   const ads = normalizeAds(site, 'ads')
-  if (site === undefined) return <div className="shimmer border border-line h-[64px] sm:h-[84px] md:h-[96px]" aria-label="বিজ্ঞাপন লোড হচ্ছে" />
+  if (site === undefined) return <div className="shimmer border border-line h-[64px] sm:h-[84px] md:h-[96px]" aria-label={tx('বিজ্ঞাপন লোড হচ্ছে', 'Loading advertisement')} />
   if (!ads.length) {
-    return <Link to="/admin" className="border border-dashed border-line bg-off h-[64px] sm:h-[84px] md:h-[96px] px-3 text-center flex items-center justify-center gap-2 text-xs text-mute hover:border-red hover:text-red transition-colors"><Fi n="megaphone" /><span>বিজ্ঞাপনের স্থান — অ্যাডমিন থেকে ছবি যোগ করুন</span></Link>
+    return <Link to="/admin" className="border border-dashed border-line bg-off h-[64px] sm:h-[84px] md:h-[96px] px-3 text-center flex items-center justify-center gap-2 text-xs text-mute hover:border-red hover:text-red transition-colors"><Fi n="megaphone" /><span>{tx('বিজ্ঞাপনের স্থান — অ্যাডমিন থেকে ছবি যোগ করুন', 'Ad Space — Add banner from Admin')}</span></Link>
   }
   return <AdSlider ads={ads} heightClass="h-[64px] sm:h-[84px] md:h-[96px]" />
 }

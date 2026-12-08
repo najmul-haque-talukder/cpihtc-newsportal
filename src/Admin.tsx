@@ -373,20 +373,23 @@ function HtmlEditor({ val, onChange, rows = 14, placeholder }: { val: string; on
     const sel = el ? val.slice(el.selectionStart, el.selectionEnd).trim() : ''
     insert(`\n### ${sel || 'উপ-শিরোনাম'}\n`)
   }
-  return <div>
-    <textarea ref={ref} className="inp" rows={rows} value={val} onChange={e => onChange(e.target.value)} placeholder={placeholder} />
-    <div className="flex flex-wrap gap-1.5 items-center text-sm mt-2">
-      <label className="btn2 cursor-pointer inline-flex items-center gap-1.5 text-xs"><Fi n="picture" />{busy ? 'রূপান্তর হচ্ছে…' : 'লেখার মাঝখানে ছবি যোগ'}<input type="file" accept="image/*" className="hidden" disabled={busy} onChange={e => addImg(e.target)} /></label>
-      <button type="button" className="btn2 text-xs font-bold" title="বোল্ড (**লেখা**)" onClick={() => wrapSel('**', '**', 'বোল্ড লেখা')}>B</button>
-      <button type="button" className="btn2 text-xs italic" title="ইটালিক (*লেখা*)" onClick={() => wrapSel('*', '*', 'ইটালিক লেখা')}>I</button>
-      <button type="button" className="btn2 text-xs underline" title="আন্ডারলাইন (__লেখা__)" onClick={() => wrapSel('__', '__', 'দাগ দেওয়া লেখা')}>U</button>
-      <button type="button" className="btn2 text-xs bg-[#fef08a]" title="মার্ক (==লেখা==)" onClick={() => wrapSel('==', '==', 'চিহ্নিত লেখা')}>Mark</button>
-      <button type="button" className="btn2 inline-flex items-center gap-1 text-xs" onClick={addSub}><Fi n="plus" />শিরোনাম (###)</button>
-      <button type="button" className="btn2 inline-flex items-center gap-1 text-xs border-red text-red" title="লেখার মাঝখানে বিজ্ঞাপন বসান" onClick={() => insert('\n[[AD]]\n')}><Fi n="megaphone" />বিজ্ঞাপন বসান</button>
-      <button type="button" className="btn2 inline-flex items-center gap-1.5 text-xs" onClick={() => setPv(!pv)}><Fi n={pv ? 'eye-crossed' : 'eye'} />{pv ? 'সম্পাদনায় ফিরুন' : 'প্রিভিউ'}</button>
+  return <div className="space-y-2">
+    <div className="sticky top-0 z-20 bg-off/95 backdrop-blur-sm border border-line p-1.5 flex items-center gap-1.5 overflow-x-auto sm:flex-wrap text-sm">
+      <button type="button" onMouseDown={e => e.preventDefault()} className="btn2 shrink-0 min-h-[36px] px-2.5 text-xs font-bold bg-white" title="বোল্ড (**লেখা**)" onClick={() => wrapSel('**', '**', 'বোল্ড লেখা')}>B</button>
+      <button type="button" onMouseDown={e => e.preventDefault()} className="btn2 shrink-0 min-h-[36px] px-2.5 text-xs italic bg-white" title="ইটালিক (*লেখা*)" onClick={() => wrapSel('*', '*', 'ইটালিক লেখা')}>I</button>
+      <button type="button" onMouseDown={e => e.preventDefault()} className="btn2 shrink-0 min-h-[36px] px-2.5 text-xs underline bg-white" title="আন্ডারলাইন (__লেখা__)" onClick={() => wrapSel('__', '__', 'দাগ দেওয়া লেখা')}>U</button>
+      <button type="button" onMouseDown={e => e.preventDefault()} className="btn2 shrink-0 min-h-[36px] px-2.5 text-xs bg-[#fef08a]" title="মার্ক (==লেখা==)" onClick={() => wrapSel('==', '==', 'চিহ্নিত লেখা')}>Mark</button>
+      <button type="button" onMouseDown={e => e.preventDefault()} className="btn2 shrink-0 min-h-[36px] px-2.5 inline-flex items-center gap-1 text-xs bg-white" onClick={addSub}><Fi n="plus" />শিরোনাম</button>
+      <label className="btn2 shrink-0 min-h-[36px] px-2.5 cursor-pointer inline-flex items-center gap-1.5 text-xs bg-white"><Fi n="picture" />{busy ? 'আপলোড…' : 'ছবি'}<input type="file" accept="image/*" className="hidden" disabled={busy} onChange={e => addImg(e.target)} /></label>
+      <button type="button" onMouseDown={e => e.preventDefault()} className="btn2 shrink-0 min-h-[36px] px-2.5 inline-flex items-center gap-1 text-xs border-red text-red bg-white" title="লেখার মাঝখানে বিজ্ঞাপন বসান" onClick={() => insert('\n[[AD]]\n')}><Fi n="megaphone" />বিজ্ঞাপন</button>
+      <button type="button" onMouseDown={e => e.preventDefault()} className={'btn2 shrink-0 min-h-[36px] px-2.5 inline-flex items-center gap-1.5 text-xs ' + (pv ? 'bg-red text-white border-red' : 'bg-white')} onClick={() => setPv(!pv)}><Fi n={pv ? 'eye-crossed' : 'eye'} />{pv ? 'সম্পাদনা' : 'প্রিভিউ'}</button>
     </div>
-    <p className="text-xs text-mute mt-1">ফরম্যাটিং: <code>**বোল্ড**</code> • <code>*ইটালিক*</code> • <code>__আন্ডারলাইন__</code> • <code>==মার্ক==</code> • <code>### শিরোনাম</code> • <code>[[AD]]</code> মাঝখানে বিজ্ঞাপন</p>
-    {pv && <div className="prose-bn news-cols sm:columns-2 gap-6 border border-line p-4 mt-2 bg-white" dangerouslySetInnerHTML={{ __html: renderRichText(val).replace(/(?:<p>\s*)?\[\[(?:AD|বিজ্ঞাপন)\]\](?:\s*<\/p>)?/gi, '<div style="column-span:all;margin:1rem 0;padding:.75rem;border:1px dashed #0D5D20;background:#f0fdf4;color:#0D5D20;text-align:center;font-size:.85rem;">[ এখানে বিজ্ঞাপন দেখাবে ]</div>') }} />}
+    {pv ? (
+      <div className="prose-bn news-cols columns-1 sm:columns-2 gap-6 border border-line p-3 sm:p-4 bg-white min-h-[220px]" dangerouslySetInnerHTML={{ __html: renderRichText(val).replace(/(?:<p>\s*)?\[\[(?:AD|বিজ্ঞাপন)\]\](?:\s*<\/p>)?/gi, '<div style="column-span:all;margin:1rem 0;padding:.75rem;border:1px dashed #0D5D20;background:#f0fdf4;color:#0D5D20;text-align:center;font-size:.85rem;">[ এখানে বিজ্ঞাপন দেখাবে ]</div>') }} />
+    ) : (
+      <textarea ref={ref} className="inp text-base leading-relaxed min-h-[220px] sm:min-h-[300px]" rows={rows} value={val} onChange={e => onChange(e.target.value)} placeholder={placeholder} />
+    )}
+    <p className="text-[11px] sm:text-xs text-mute">ফরম্যাটিং: <code>**বোল্ড**</code> • <code>*ইটালিক*</code> • <code>__আন্ডারলাইন__</code> • <code>==মার্ক==</code> • <code>### শিরোনাম</code> • <code>[[AD]]</code> বিজ্ঞাপন</p>
   </div>
 }
 
@@ -665,7 +668,7 @@ const TAB_CFG: Record<string, { res: string; title: string; slugs?: string[]; de
 function Manager({ t }: { t: string }) {
   const cfg = TAB_CFG[t]
   const res = cfg ? cfg.res : t
-  const c = C[res]; const [rows, setRows] = useState<any[] | null>(null); const [f, setF] = useState<any>(null)
+  const c = C[res]; const [rows, setRows] = useState<any[] | null>(null); const [f, setF] = useState<any>(null); const [enOpen, setEnOpen] = useState(false)
   const people = useQ(() => api('/admin/people'), []); const cats = useQ(() => api('/categories'), [])
   const load = () => api('/admin/' + res).then((r: any) => setRows(r || [])).catch((e: any) => { setRows([]); toast('ত্রুটি: ' + e.message) })
   useEffect(() => { load() }, [])
@@ -702,22 +705,37 @@ function Manager({ t }: { t: string }) {
   const del = async (r: any) => { if (!confirm(`“${r[c.title]}” মুছে ফেলবেন? এটি আর ফেরানো যাবে না।`)) return; try { await api(`/admin/${res}/${r.id}`, { method: 'DELETE' }) } catch (e: any) { return toast('ত্রুটি: ' + e.message) }; toast('মুছে ফেলা হয়েছে'); load() }
   if (f) {
     const opts = (d: any) => d.k === 'category_id' ? (cats || []).map((x: any) => [x.id, x.name]) : d.k === 'person_id' ? (people || []).map((x: any) => [x.id, x.name]) : d.o
-    return <form onSubmit={save} className="max-w-3xl space-y-4"><h2 className="text-2xl font-bold">{f.id ? 'সম্পাদনা' : 'নতুন'} — {cfg?.title || c.l}</h2>
-      {cfg?.tip && <p className="text-sm bg-off border-l-4 border-red px-3 py-2 text-ink">{cfg.tip}</p>}
-      {res === 'people' && !cfg?.tip && <p className="text-sm bg-off border-l-4 border-red px-3 py-2 text-ink">টিপস: এখানে ব্যাকগ্রাউন্ড-মুক্ত PNG বা পরিষ্কার ছবি আপলোড করে লিখলে “সদস্য ও ব্যক্তিত্ব” পাতায় সাদা ব্যাকগ্রাউন্ডে পত্রিকার ফিচার ডিজাইনে সাজানো হবে এবং সেখান থেকে JPG ও PDF হিসেবে ডাউনলোড করা যাবে।</p>}
-      {c.f.map((d: any) => <div key={d.k}><span className="text-mute text-sm block mb-1">{d.l}</span>
-        {d.t === 'text' ? <input className="inp" required={d.k === c.title || d.req} value={f[d.k] || ''} onChange={e => set(d.k, e.target.value)} />
-          : d.t === 'number' ? <input type="number" className="inp" value={f[d.k] ?? 10} onChange={e => set(d.k, e.target.value)} />
-          : d.t === 'tags' ? <input className="inp" value={Array.isArray(f[d.k]) ? f[d.k].join(', ') : (f[d.k] || '')} onChange={e => set(d.k, e.target.value)} placeholder="কমা (,) দিয়ে আলাদা করে লিখুন…" />
-          : d.t === 'area' ? <textarea className="inp" rows={3} value={f[d.k] || ''} onChange={e => set(d.k, e.target.value)} />
-            : d.t === 'html' ? <HtmlEditor val={f[d.k] || ''} onChange={v => set(d.k, v)} />
-              : d.t === 'date' ? <input type="date" className="inp" value={(f[d.k] || '').slice(0, 10)} onChange={e => set(d.k, e.target.value)} />
+    return <form onSubmit={save} className="max-w-3xl space-y-4 pb-20 sm:pb-6"><h2 className="text-xl sm:text-2xl font-bold">{f.id ? 'সম্পাদনা' : 'নতুন'} — {cfg?.title || c.l}</h2>
+      {cfg?.tip && <p className="text-xs sm:text-sm bg-off border-l-4 border-red px-3 py-2 text-ink">{cfg.tip}</p>}
+      {res === 'people' && !cfg?.tip && <p className="text-xs sm:text-sm bg-off border-l-4 border-red px-3 py-2 text-ink">টিপস: এখানে ব্যাকগ্রাউন্ড-মুক্ত PNG বা পরিষ্কার ছবি আপলোড করে লিখলে “সদস্য ও ব্যক্তিত্ব” পাতায় সাদা ব্যাকগ্রাউন্ডে পত্রিকার ফিচার ডিজাইনে সাজানো হবে এবং সেখান থেকে JPG ও PDF হিসেবে ডাউনলোড করা যাবে।</p>}
+      {c.f.map((d: any) => <div key={d.k}><span className="text-mute text-xs sm:text-sm block mb-1">{d.l}</span>
+        {d.t === 'text' ? <input className="inp text-base" required={d.k === c.title || d.req} value={f[d.k] || ''} onChange={e => set(d.k, e.target.value)} />
+          : d.t === 'number' ? <input type="number" className="inp text-base" value={f[d.k] ?? 10} onChange={e => set(d.k, e.target.value)} />
+          : d.t === 'tags' ? <input className="inp text-base" value={Array.isArray(f[d.k]) ? f[d.k].join(', ') : (f[d.k] || '')} onChange={e => set(d.k, e.target.value)} placeholder="কমা (,) দিয়ে আলাদা করে লিখুন…" />
+          : d.t === 'area' ? <textarea className="inp text-base leading-relaxed" rows={3} value={f[d.k] || ''} onChange={e => set(d.k, e.target.value)} />
+            : d.t === 'html' ? <HtmlEditor val={f[d.k] || ''} onChange={v => set(d.k, v)} rows={10} />
+              : d.t === 'date' ? <input type="date" className="inp text-base" value={(f[d.k] || '').slice(0, 10)} onChange={e => set(d.k, e.target.value)} />
                 : d.t === 'img' ? <span className="block"><input type="file" className="w-full max-w-full text-sm" accept={d.accept || 'image/*'} onChange={e => upl(e.target, u => set(d.k, u[0]))} />{f[d.k] && <span className="inline-block mt-2 p-2 bg-white border border-line"><img src={f[d.k]} alt="" className="h-28 object-contain" /></span>}</span>
-                  : <select className="inp" value={f[d.k] || ''} onChange={e => set(d.k, e.target.value)}><option value="">— নির্বাচন করুন —</option>{opts(d)?.map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}</select>}</div>)}
+                  : <select className="inp text-base" value={f[d.k] || ''} onChange={e => set(d.k, e.target.value)}><option value="">— নির্বাচন করুন —</option>{opts(d)?.map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}</select>}</div>)}
+      {res === 'journal_entries' && (
+        <div className="border border-line bg-off/40 p-3 space-y-3">
+          <button type="button" onClick={() => setEnOpen(!enOpen)} className="w-full flex items-center justify-between text-left text-sm font-bold text-[#0D5D20]">
+            <span>ইংরেজি সংস্করণ (ঐচ্ছিক — English Version)</span>
+            <Fi n={enOpen ? 'angle-small-up' : 'angle-small-down'} />
+          </button>
+          {enOpen && (
+            <div className="space-y-3 pt-2 border-t border-line">
+              <div><span className="text-mute text-xs sm:text-sm block mb-1">English Headline (title_en)</span><input className="inp text-base" value={f.title_en || ''} onChange={e => set('title_en', e.target.value)} placeholder="Optional English headline…" /></div>
+              <div><span className="text-mute text-xs sm:text-sm block mb-1">English Excerpt / Quote (excerpt_en)</span><textarea className="inp text-base leading-relaxed" rows={2} value={f.excerpt_en || ''} onChange={e => set('excerpt_en', e.target.value)} placeholder="Optional English summary…" /></div>
+              <div><span className="text-mute text-xs sm:text-sm block mb-1">English Content (content_en)</span><HtmlEditor val={f.content_en || ''} onChange={v => set('content_en', v)} rows={8} placeholder="Optional English article content…" /></div>
+            </div>
+          )}
+        </div>
+      )}
       {c.gal && <div><span className="text-mute text-sm">গ্যালারির ছবি (একাধিক)</span><input type="file" multiple accept="image/*" className="block w-full max-w-full text-sm" onChange={e => upl(e.target, u => set('_g', [...f._g, ...u]))} />
         <div className="flex flex-wrap gap-2 mt-2">{f._g.map((u: string, i: number) => <span key={u + i} className="relative"><img src={u} alt="" className="h-20" /><button type="button" aria-label="সরান" className="absolute top-0 right-0 bg-red text-white p-1" onClick={() => set('_g', f._g.filter((_: string, j: number) => j !== i))}><Fi n="cross-small" /></button></span>)}</div></div>}
       {c.link && <fieldset><legend className="text-mute text-sm">সম্পর্কিত সদস্য / ব্যক্তিত্ব</legend><div className="flex flex-wrap gap-3">{people?.map((p: any) => <label key={p.id}><input type="checkbox" checked={f._p.includes(p.id)} onChange={e => set('_p', e.target.checked ? [...f._p, p.id] : f._p.filter((x: string) => x !== p.id))} /> {p.name}</label>)}</div></fieldset>}
-      <div className="flex flex-wrap gap-3"><button className="btn inline-flex items-center gap-1.5"><Fi n="check" />সংরক্ষণ করুন</button><button type="button" className="btn2" onClick={() => setF(null)}>বাতিল</button></div></form>
+      <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-sm py-3 border-t border-line flex flex-wrap gap-2.5"><button className="btn flex-1 sm:flex-initial py-2.5 inline-flex items-center justify-center gap-1.5 font-bold"><Fi n="check" />সংরক্ষণ করুন</button><button type="button" className="btn2 flex-1 sm:flex-initial py-2.5" onClick={() => setF(null)}>বাতিল</button></div></form>
   }
   const filteredRows = (rows || []).filter(r => {
     if (cfg?.slugs) return cfg.slugs.includes(catById[r.category_id]?.slug)

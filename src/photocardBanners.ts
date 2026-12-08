@@ -60,7 +60,8 @@ export function renderBannerTemplate(
   size: number,
   st: CardState,
   logoImg: HTMLImageElement | null,
-  photoImg: HTMLImageElement | null
+  photoImg: HTMLImageElement | null,
+  cpiLogoImg: HTMLImageElement | null = null
 ): boolean {
   const k = size / 1080
   const tpl = st.template
@@ -78,7 +79,12 @@ export function renderBannerTemplate(
       [size / k - 36, 560], [size / k - 72, 596], [size / k - 36, 632], [size / k - 72, 668],
     ].forEach(([bx, by]) => ctx.fillRect(bx * k, by * k, 36 * k, 36 * k))
 
-    drawLogoOrText(ctx, logoImg, st.logoText, size - 540 * k, 34 * k, 480 * k, 64 * k, k, st.themeColor, 'left')
+    if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
+      const maxW = 160 * k, maxH = 82 * k
+      const sc = Math.min(maxW / logoImg.naturalWidth, maxH / logoImg.naturalHeight)
+      const dw = logoImg.naturalWidth * sc, dh = logoImg.naturalHeight * sc
+      ctx.drawImage(logoImg, size - 72 * k - dw, 36 * k + (maxH - dh) / 2, dw, dh)
+    }
 
     drawFittedLine(ctx, st.ctaText.trim() || 'শুভ অভিনন্দন', size / 2, 120 * k, size - 140 * k, 40, 700, '#0f172a', 'center', 'top', k, 18)
     drawFittedLine(ctx, st.dateText.trim() || 'নতুন পথচলা ও সাফল্য', size / 2, 174 * k, size - 120 * k, 62, 700, st.themeColor, 'center', 'top', k, 22)
@@ -138,6 +144,21 @@ export function renderBannerTemplate(
     roundRectPath(ctx, (size - colW) / 2, -20 * k, colW, 405 * k, 32 * k)
     ctx.fill()
 
+    // Top-left corner: Cumilla Polytechnic Institute logo
+    if (cpiLogoImg && cpiLogoImg.naturalWidth > 0 && cpiLogoImg.naturalHeight > 0) {
+      const maxW = 114 * k, maxH = 114 * k
+      const sc = Math.min(maxW / cpiLogoImg.naturalWidth, maxH / cpiLogoImg.naturalHeight)
+      const dw = cpiLogoImg.naturalWidth * sc, dh = cpiLogoImg.naturalHeight * sc
+      ctx.drawImage(cpiLogoImg, 44 * k + (maxW - dw) / 2, 32 * k + (maxH - dh) / 2, dw, dh)
+    }
+    // Top-right corner: CPIHTC logo only (no text)
+    if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
+      const maxW = 150 * k, maxH = 104 * k
+      const sc = Math.min(maxW / logoImg.naturalWidth, maxH / logoImg.naturalHeight)
+      const dw = logoImg.naturalWidth * sc, dh = logoImg.naturalHeight * sc
+      ctx.drawImage(logoImg, size - 44 * k - dw, 36 * k + (maxH - dh) / 2, dw, dh)
+    }
+
     const pr = 192 * k, pcx = size / 2, pcy = 365 * k
     ctx.save()
     ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = 22 * k; ctx.shadowOffsetY = 6 * k
@@ -184,8 +205,17 @@ export function renderBannerTemplate(
       drawFittedLine(ctx, st.authorRole.trim(), size / 2, 696 * k, size - 140 * k, 25, 700, st.themeColor, 'center', 'top', k, 14)
     }
 
-    renderHeadlineBlock(ctx, st, 84 * k, 740 * k, size - 168 * k, 165 * k, k, { align: 'center', onLightBg: true, maxFont: 30 })
-    drawLogoOrText(ctx, logoImg, st.logoText, 190 * k, size - 115 * k, size - 380 * k, 74 * k, k, '#0f172a', 'center')
+    renderHeadlineBlock(ctx, st, 84 * k, 740 * k, size - 168 * k, 232 * k, k, { align: 'center', onLightBg: true, maxFont: 30 })
+
+    // Bottom solid brand color bar with slogan text
+    const barH = 74 * k
+    const barY = size - barH
+    ctx.fillStyle = st.themeColor
+    ctx.fillRect(0, barY, size, barH)
+    ctx.fillStyle = st.accentColor
+    ctx.fillRect(0, barY, size, 4 * k)
+    const slogan = (st.bottomBarText || 'প্রযুক্তি, দক্ষতা, উদ্ভাবন ও সৃজনশীলতায় আগামীর দিশা • কুমিল্লা পলিটেকনিক ইনস্টিটিউট হাই-টেক ক্লাব').trim()
+    drawFittedLine(ctx, slogan, size / 2, barY + barH / 2 + 2 * k, size - 80 * k, 23, 700, '#ffffff', 'center', 'middle', k, 12)
     return true
   }
 

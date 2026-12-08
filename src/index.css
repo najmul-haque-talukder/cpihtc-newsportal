@@ -9,22 +9,22 @@
 }
 
 @font-face {
-    font-family: 'DM Sans';
-    src: url('/fonts/DMSans-Regular.ttf') format('truetype');
+    font-family: 'IBM Plex Sans Condensed';
+    src: url('/fonts/IBMPlexSansCondensed-Regular.ttf') format('truetype');
     font-weight: 400;
     font-display: swap
 }
 
 @font-face {
-    font-family: 'DM Sans';
-    src: url('/fonts/DMSans-Medium.ttf') format('truetype');
+    font-family: 'IBM Plex Sans Condensed';
+    src: url('/fonts/IBMPlexSansCondensed-Medium.ttf') format('truetype');
     font-weight: 500;
     font-display: swap
 }
 
 @font-face {
-    font-family: 'DM Sans';
-    src: url('/fonts/DMSans-Bold.ttf') format('truetype');
+    font-family: 'IBM Plex Sans Condensed';
+    src: url('/fonts/IBMPlexSansCondensed-Bold.ttf') format('truetype');
     font-weight: 700;
     font-display: swap
 }
@@ -35,14 +35,22 @@ input,
 select,
 textarea,
 button {
-    font-family: 'Siyam Rupali', sans-serif
+    font-family: 'Siyam Rupali', 'IBM Plex Sans Condensed', sans-serif
+}
+
+body[data-lang="en"],
+body[data-lang="en"] input,
+body[data-lang="en"] select,
+body[data-lang="en"] textarea,
+body[data-lang="en"] button {
+    font-family: 'IBM Plex Sans Condensed', 'Siyam Rupali', sans-serif
 }
 
 body {
     color: #222;
     background: #fff;
     line-height: 1.7;
-    overflow-x: hidden
+    overflow-x: clip
 }
 
 :focus-visible {

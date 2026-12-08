@@ -1,6 +1,6 @@
 import { CardState } from './photocardTypes'
 
-export const FONT = (w: number, sz: number) => `${w} ${sz}px "Li Ador Noirrit", "DM Sans", sans-serif`
+export const FONT = (w: number, sz: number) => `${w} ${sz}px "Li Ador Noirrit", "IBM Plex Sans Condensed", sans-serif`
 
 let _pcFontsLoaded = false
 export async function ensureNoirritFonts() {
@@ -27,7 +27,8 @@ export async function ensureNoirritFonts() {
     document.fonts?.load('400 28px "Li Ador Noirrit"', 'অআক'),
     document.fonts?.load('600 28px "Li Ador Noirrit"', 'অআক'),
     document.fonts?.load('700 28px "Li Ador Noirrit"', 'অআক'),
-    document.fonts?.load('700 24px "DM Sans"'),
+    document.fonts?.load('400 24px "IBM Plex Sans Condensed"'),
+    document.fonts?.load('700 24px "IBM Plex Sans Condensed"'),
     document.fonts?.ready,
   ]).catch(() => { })
 }
